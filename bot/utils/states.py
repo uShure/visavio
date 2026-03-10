@@ -15,6 +15,10 @@ class AdminServiceState(StatesGroup):
     adding_service_desc = State()
     adding_service_price = State()
     adding_service_duration = State()
+    editing_service_name = State()
+    editing_service_desc = State()
+    editing_service_price = State()
+    editing_service_duration = State()
 
 class AdminMailingState(StatesGroup):
     writing_message = State()

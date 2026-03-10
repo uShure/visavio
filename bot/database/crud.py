@@ -49,6 +49,18 @@ async def get_service(session: AsyncSession, service_id: int) -> Service:
     result = await session.execute(stmt)
     return result.scalar_one_or_none()
 
+async def update_service(session: AsyncSession, service_id: int, **kwargs) -> Service:
+    stmt = update(Service).where(Service.id == service_id).values(**kwargs)
+    await session.execute(stmt)
+    await session.commit()
+    return await get_service(session, service_id)
+
+async def delete_service(session: AsyncSession, service_id: int) -> bool:
+    stmt = update(Service).where(Service.id == service_id).values(is_active=False)
+    result = await session.execute(stmt)
+    await session.commit()
+    return result.rowcount > 0
+
 async def create_appointment(session: AsyncSession, telegram_id: int, service_id: int, appointment_date: datetime) -> Appointment:
     user = await get_user_by_telegram_id(session, telegram_id)
     appointment = Appointment(

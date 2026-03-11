@@ -13,8 +13,17 @@ def get_admin_main_menu() -> InlineKeyboardMarkup:
 def get_admin_services_menu() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     builder.row(InlineKeyboardButton(text="➕ Добавить услугу", callback_data="admin_add_service"))
-    # Can add edit/delete options later
+    builder.row(InlineKeyboardButton(text="✏️ Изменить цену", callback_data="admin_edit_service"))
+    builder.row(InlineKeyboardButton(text="🗑 Удалить услугу", callback_data="admin_delete_service"))
     builder.row(InlineKeyboardButton(text="🔙 В админ-панель", callback_data="admin_main"))
+    return builder.as_markup()
+
+def get_admin_services_list_menu(services: list, action: str) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for s in services:
+        cb_data = f"admin_{action}_svc_{s.id}"
+        builder.row(InlineKeyboardButton(text=f"{s.name} - {s.price}₽", callback_data=cb_data))
+    builder.row(InlineKeyboardButton(text="Отмена", callback_data="admin_cancel_action"))
     return builder.as_markup()
 
 def get_admin_schedule_days() -> InlineKeyboardMarkup:
@@ -32,6 +41,15 @@ def get_admin_schedule_is_working() -> InlineKeyboardMarkup:
         InlineKeyboardButton(text="❌ Выходной", callback_data="admin_sched_work_0")
     )
     builder.row(InlineKeyboardButton(text="Отмена", callback_data="admin_cancel_action"))
+    return builder.as_markup()
+
+def get_admin_appointments_menu() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.row(
+        InlineKeyboardButton(text="📅 На сегодня", callback_data="admin_appts_today"),
+        InlineKeyboardButton(text="🗓 На неделю", callback_data="admin_appts_week")
+    )
+    builder.row(InlineKeyboardButton(text="🔙 В админ-панель", callback_data="admin_main"))
     return builder.as_markup()
 
 def get_cancel_admin_action() -> InlineKeyboardMarkup:

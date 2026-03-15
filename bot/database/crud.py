@@ -32,6 +32,13 @@ async def get_all_users(session: AsyncSession) -> list[User]:
     result = await session.execute(stmt)
     return result.scalars().all()
 
+async def get_user_with_appointments(session: AsyncSession, user_id: int) -> User:
+    stmt = select(User).where(User.id == user_id).options(
+        selectinload(User.appointments).selectinload(Appointment.service)
+    )
+    result = await session.execute(stmt)
+    return result.scalar_one_or_none()
+
 async def get_active_services(session: AsyncSession) -> list[Service]:
     stmt = select(Service).where(Service.is_active == True)
     result = await session.execute(stmt)
@@ -48,6 +55,25 @@ async def get_service(session: AsyncSession, service_id: int) -> Service:
     stmt = select(Service).where(Service.id == service_id)
     result = await session.execute(stmt)
     return result.scalar_one_or_none()
+
+async def update_service(session: AsyncSession, service_id: int, name: str, description: str, price: int, duration_minutes: int) -> Service:
+    stmt = update(Service).where(Service.id == service_id).values(
+        name=name,
+        description=description,
+        price=price,
+        duration_minutes=duration_minutes
+    )
+    await session.execute(stmt)
+    await session.commit()
+    return await get_service(session, service_id)
+
+async def delete_service(session: AsyncSession, service_id: int) -> bool:
+    # Instead of actual deletion, it's often safer to deactivate if it might be tied to history.
+    # We will set is_active = False
+    stmt = update(Service).where(Service.id == service_id).values(is_active=False)
+    result = await session.execute(stmt)
+    await session.commit()
+    return result.rowcount > 0
 
 async def create_appointment(session: AsyncSession, telegram_id: int, service_id: int, appointment_date: datetime) -> Appointment:
     user = await get_user_by_telegram_id(session, telegram_id)

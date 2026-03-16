@@ -37,6 +37,16 @@ async def get_active_services(session: AsyncSession) -> list[Service]:
     result = await session.execute(stmt)
     return list(result.scalars().all())
 
+async def get_all_services(session: AsyncSession) -> list[Service]:
+    stmt = select(Service)
+    result = await session.execute(stmt)
+    return list(result.scalars().all())
+
+async def update_service(session: AsyncSession, service_id: int, **kwargs):
+    stmt = update(Service).where(Service.id == service_id).values(**kwargs)
+    await session.execute(stmt)
+    await session.commit()
+
 async def add_service(session: AsyncSession, name: str, description: str, price: int, duration_minutes: int) -> Service:
     service = Service(name=name, description=description, price=price, duration_minutes=duration_minutes)
     session.add(service)

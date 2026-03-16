@@ -2,10 +2,11 @@ from aiogram import Router, F
 from aiogram.filters import Command
 from aiogram.types import Message, CallbackQuery
 from aiogram.fsm.context import FSMContext
-from bot.database.crud import add_service, get_active_services, get_all_active_appointments, get_all_users, cancel_appointment, get_schedule, update_schedule
+from bot.database.crud import add_service, get_active_services, get_all_services, get_service, update_service, get_all_active_appointments, get_all_users, cancel_appointment, get_schedule, update_schedule, get_user_appointments, get_user_by_telegram_id
 from bot.database.db import get_db_session
-from bot.keyboards.admin_kb import get_admin_main_menu, get_admin_services_menu, get_cancel_admin_action, get_admin_schedule_days, get_admin_schedule_is_working
-from bot.utils.states import AdminServiceState, AdminMailingState, CommunicationState, AdminScheduleState
+from bot.keyboards.admin_kb import get_admin_main_menu, get_admin_services_menu, get_admin_edit_services_menu, get_admin_edit_service_options, get_cancel_admin_action, get_admin_schedule_days, get_admin_schedule_is_working, get_admin_crm_users
+from bot.utils.states import AdminServiceState, AdminEditServiceState, AdminMailingState, CommunicationState, AdminScheduleState
+from bot.utils.text import escape_md
 from bot.config import config
 
 router = Router()
@@ -93,6 +94,124 @@ async def admin_add_service_duration(message: Message, state: FSMContext):
         await message.answer("Услуга успешно добавлена!", reply_markup=get_admin_main_menu())
     await state.clear()
 
+@router.callback_query(F.data == "admin_edit_services")
+async def admin_edit_services_list(callback: CallbackQuery):
+    if not is_admin(callback.from_user.id): return
+    async for session in get_db_session():
+        services = await get_all_services(session)
+        if not services:
+            await callback.message.edit_text("Список услуг пуст.", reply_markup=get_admin_services_menu())
+            return
+        await callback.message.edit_text(
+            "Выберите услугу для редактирования:",
+            reply_markup=get_admin_edit_services_menu(services)
+        )
+
+@router.callback_query(F.data.startswith("admin_edit_service_"))
+async def admin_edit_service_details(callback: CallbackQuery, state: FSMContext):
+    if not is_admin(callback.from_user.id): return
+    service_id = int(callback.data.split("_")[3])
+    async for session in get_db_session():
+        service = await get_service(session, service_id)
+        if not service:
+            await callback.message.edit_text("Услуга не найдена.", reply_markup=get_admin_services_menu())
+            return
+
+        status = "Активна" if service.is_active else "Неактивна"
+        text = (
+            f"🔹 *{escape_md(service.name)}*\n\n"
+            f"Описание: {escape_md(service.description or 'Нет')}\n"
+            f"Цена: {service.price}₽\n"
+            f"Длительность: {service.duration_minutes} мин\n"
+            f"Статус: {status}"
+        )
+
+        await callback.message.edit_text(
+            text,
+            reply_markup=get_admin_edit_service_options(service.id, service.is_active),
+            parse_mode="MarkdownV2"
+        )
+
+@router.callback_query(F.data.startswith("admin_editsvc_toggle_"))
+async def admin_editsvc_toggle(callback: CallbackQuery, state: FSMContext):
+    if not is_admin(callback.from_user.id): return
+    service_id = int(callback.data.split("_")[3])
+    async for session in get_db_session():
+        service = await get_service(session, service_id)
+        if service:
+            new_status = not service.is_active
+            await update_service(session, service_id, is_active=new_status)
+            status_msg = "активирована" if new_status else "деактивирована"
+            await callback.answer(f"Услуга {status_msg}", show_alert=True)
+            # Re-call the details menu
+            await admin_edit_service_details(callback, state)
+
+@router.callback_query(F.data.startswith("admin_editsvc_name_"))
+async def admin_editsvc_name_start(callback: CallbackQuery, state: FSMContext):
+    service_id = int(callback.data.split("_")[3])
+    await state.update_data(service_id=service_id)
+    await callback.message.edit_text("Введите новое название:", reply_markup=get_cancel_admin_action())
+    await state.set_state(AdminEditServiceState.editing_service_name)
+
+@router.message(AdminEditServiceState.editing_service_name)
+async def admin_editsvc_name_save(message: Message, state: FSMContext):
+    data = await state.get_data()
+    async for session in get_db_session():
+        await update_service(session, data["service_id"], name=message.text)
+    await message.answer("Название обновлено!", reply_markup=get_admin_main_menu())
+    await state.clear()
+
+@router.callback_query(F.data.startswith("admin_editsvc_desc_"))
+async def admin_editsvc_desc_start(callback: CallbackQuery, state: FSMContext):
+    service_id = int(callback.data.split("_")[3])
+    await state.update_data(service_id=service_id)
+    await callback.message.edit_text("Введите новое описание:", reply_markup=get_cancel_admin_action())
+    await state.set_state(AdminEditServiceState.editing_service_desc)
+
+@router.message(AdminEditServiceState.editing_service_desc)
+async def admin_editsvc_desc_save(message: Message, state: FSMContext):
+    data = await state.get_data()
+    async for session in get_db_session():
+        await update_service(session, data["service_id"], description=message.text)
+    await message.answer("Описание обновлено!", reply_markup=get_admin_main_menu())
+    await state.clear()
+
+@router.callback_query(F.data.startswith("admin_editsvc_price_"))
+async def admin_editsvc_price_start(callback: CallbackQuery, state: FSMContext):
+    service_id = int(callback.data.split("_")[3])
+    await state.update_data(service_id=service_id)
+    await callback.message.edit_text("Введите новую цену (целое число):", reply_markup=get_cancel_admin_action())
+    await state.set_state(AdminEditServiceState.editing_service_price)
+
+@router.message(AdminEditServiceState.editing_service_price)
+async def admin_editsvc_price_save(message: Message, state: FSMContext):
+    if not message.text.isdigit():
+        await message.answer("Пожалуйста, введите целое число.")
+        return
+    data = await state.get_data()
+    async for session in get_db_session():
+        await update_service(session, data["service_id"], price=int(message.text))
+    await message.answer("Цена обновлена!", reply_markup=get_admin_main_menu())
+    await state.clear()
+
+@router.callback_query(F.data.startswith("admin_editsvc_dur_"))
+async def admin_editsvc_dur_start(callback: CallbackQuery, state: FSMContext):
+    service_id = int(callback.data.split("_")[3])
+    await state.update_data(service_id=service_id)
+    await callback.message.edit_text("Введите новую длительность в минутах:", reply_markup=get_cancel_admin_action())
+    await state.set_state(AdminEditServiceState.editing_service_duration)
+
+@router.message(AdminEditServiceState.editing_service_duration)
+async def admin_editsvc_dur_save(message: Message, state: FSMContext):
+    if not message.text.isdigit():
+        await message.answer("Пожалуйста, введите целое число.")
+        return
+    data = await state.get_data()
+    async for session in get_db_session():
+        await update_service(session, data["service_id"], duration_minutes=int(message.text))
+    await message.answer("Длительность обновлена!", reply_markup=get_admin_main_menu())
+    await state.clear()
+
 @router.callback_query(F.data == "admin_schedule")
 async def admin_schedule(callback: CallbackQuery):
     if not is_admin(callback.from_user.id): return
@@ -176,8 +295,8 @@ async def admin_appointments(callback: CallbackQuery):
         builder = InlineKeyboardBuilder()
 
         for a in appts:
-            date_str = a.appointment_date.strftime("%d.%m %H:%M")
-            text += f"ID: {a.id} | {date_str} - {a.service.name} ({a.user.name})\n"
+            date_str = escape_md(a.appointment_date.strftime("%d.%m %H:%M"))
+            text += f"ID: {a.id} \\| {date_str} \\- {escape_md(a.service.name)} \\({escape_md(a.user.name)}\\)\n"
             builder.row(InlineKeyboardButton(text=f"❌ Отменить запись #{a.id}", callback_data=f"admin_cancel_appt_{a.id}"))
 
         builder.row(InlineKeyboardButton(text="🔙 Назад", callback_data="admin_main"))
@@ -202,7 +321,7 @@ async def admin_cancel_appt(callback: CallbackQuery):
             try:
                 await callback.bot.send_message(
                     user_id,
-                    f"⚠️ Ваша запись на услугу *{service_name}* ({date_str}) была отменена администратором.",
+                    f"⚠️ Ваша запись на услугу *{escape_md(service_name)}* \\({escape_md(date_str)}\\) была отменена администратором\\.",
                     parse_mode="MarkdownV2"
                 )
             except Exception:
@@ -216,12 +335,41 @@ async def admin_crm(callback: CallbackQuery):
     if not is_admin(callback.from_user.id): return
     async for session in get_db_session():
         users = await get_all_users(session)
-        text = "👥 *Список клиентов:*\n\n"
-        for u in users:
-            text += f"{u.id}: {u.name} (TG: {u.telegram_id})\n"
+        if not users:
+            await callback.message.edit_text("Список клиентов пуст.", reply_markup=get_admin_main_menu())
+            return
+
+        await callback.message.edit_text(
+            "👥 Выберите клиента для просмотра истории:",
+            reply_markup=get_admin_crm_users(users)
+        )
+
+@router.callback_query(F.data.startswith("admin_crm_user_"))
+async def admin_crm_user_history(callback: CallbackQuery):
+    if not is_admin(callback.from_user.id): return
+    telegram_id = int(callback.data.split("_")[3])
+
+    async for session in get_db_session():
+        user = await get_user_by_telegram_id(session, telegram_id)
+        if not user:
+            await callback.message.edit_text("Клиент не найден.", reply_markup=get_admin_main_menu())
+            return
+
+        appts = await get_user_appointments(session, telegram_id)
+
+        text = f"👤 *История записей клиента: {escape_md(user.name)}*\n\n"
+
+        if not appts:
+            text += "Нет записей."
+        else:
+            for a in appts:
+                status = "✅ Актуально" if a.status == "active" else "❌ Отменено" if a.status == "cancelled" else "🏁 Завершено"
+                date_str = a.appointment_date.strftime("%d\\.%m\\.%Y %H:%M")
+                text += f"▫️ {escape_md(a.service.name)} — {date_str} \\[{status}\\]\n"
 
         from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
-        kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="admin_main")]])
+        kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 К списку клиентов", callback_data="admin_crm")]])
+
         await callback.message.edit_text(text, reply_markup=kb, parse_mode="MarkdownV2")
 
 @router.callback_query(F.data == "admin_mass_mail")
@@ -269,7 +417,7 @@ async def admin_reply_to_client(message: Message):
                 # Send reply to client
                 await message.bot.send_message(
                     client_id,
-                    f"📨 *Ответ от мастера:*\n\n{message.text}",
+                    f"📨 *Ответ от мастера:*\n\n{escape_md(message.text)}",
                     parse_mode="MarkdownV2"
                 )
                 await message.reply("Ответ успешно отправлен клиенту.")

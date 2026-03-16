@@ -6,6 +6,7 @@ from bot.database.db import get_db_session
 from bot.keyboards.client_kb import get_services_list, get_confirmation_kb, get_main_menu
 from bot.utils.states import BookingState
 from bot.utils.calendar import generate_calendar, generate_time_slots
+from bot.utils.text import escape_md
 from bot.config import config
 from datetime import datetime, timedelta
 
@@ -91,9 +92,9 @@ async def process_time(callback: CallbackQuery, state: FSMContext):
 
         text = (
             "📋 *Подтверждение записи*\n\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата: {data['date']}\n"
-            f"🕒 Время: {data['time']}\n"
+            f"🔹 Услуга: {escape_md(service.name)}\n"
+            f"🗓 Дата: {escape_md(data['date'])}\n"
+            f"🕒 Время: {escape_md(data['time'])}\n"
             f"💵 Стоимость: {service.price}₽\n\n"
             "Все верно?"
         )
@@ -121,12 +122,14 @@ async def process_confirm(callback: CallbackQuery, state: FSMContext):
         service = await get_service(session, data["service_id"])
 
         # Notify admin
+        user_name_md = escape_md(callback.from_user.full_name)
+        username_md = escape_md(callback.from_user.username) if callback.from_user.username else "Без юзернейма"
         await callback.bot.send_message(
             config.ADMIN_ID,
-            f"🔔 *Новая запись!*\n\n"
-            f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата и время: {dt_obj.strftime('%d.%m.%Y %H:%M')}",
+            f"🔔 *Новая запись\\!*\n\n"
+            f"👤 Клиент: {user_name_md} \\(@{username_md}\\)\n"
+            f"🔹 Услуга: {escape_md(service.name)}\n"
+            f"🗓 Дата и время: {escape_md(dt_obj.strftime('%d.%m.%Y %H:%M'))}",
             parse_mode="MarkdownV2"
         )
 

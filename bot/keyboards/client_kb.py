@@ -7,7 +7,7 @@ def get_main_menu() -> InlineKeyboardMarkup:
     builder.row(InlineKeyboardButton(text="🗓 Записаться", callback_data="book_appointment"))
     builder.row(InlineKeyboardButton(text="💇‍♀️ Услуги и цены", callback_data="view_services"))
     builder.row(InlineKeyboardButton(text="🤖 Спросить помощника", callback_data="ask_ai"))
-    builder.row(InlineKeyboardButton(text="📞 Связаться с мастером", callback_data="contact_master"))
+    builder.row(InlineKeyboardButton(text="📞 Связаться с специалистом", callback_data="contact_master"))
     builder.row(InlineKeyboardButton(text="👤 Мои записи", callback_data="my_appointments"))
     return builder.as_markup()
 

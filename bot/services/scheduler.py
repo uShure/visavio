@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from bot.database.db import get_db_session
 from bot.database.crud import get_all_active_appointments
 from bot.utils.logger import logger
+from bot.utils.text import escape_md
 from sqlalchemy.ext.asyncio import AsyncSession
 
 scheduler = AsyncIOScheduler()
@@ -26,7 +27,7 @@ async def send_reminders(bot: Bot):
                 if timedelta(hours=23, minutes=55) <= time_diff <= timedelta(hours=24, minutes=5):
                     # We need a flag in the database to prevent duplicate sending in real production,
                     # but for simplicity, we check within a small 10-minute window and run cron every 10 min
-                    msg = f"🔔 Напоминание! Вы записаны на услугу *{service_name}* завтра в {appt_time.strftime('%H:%M')}."
+                    msg = f"🔔 Напоминание\\! Вы записаны на услугу *{escape_md(service_name)}* завтра в {escape_md(appt_time.strftime('%H:%M'))}\\."
                     try:
                         await bot.send_message(user_tg_id, msg, parse_mode="MarkdownV2")
                     except Exception as e:
@@ -34,7 +35,7 @@ async def send_reminders(bot: Bot):
 
                 # Check 2 hours reminder
                 elif timedelta(hours=1, minutes=55) <= time_diff <= timedelta(hours=2, minutes=5):
-                    msg = f"⏰ Скоро визит! Ждем Вас на услугу *{service_name}* сегодня в {appt_time.strftime('%H:%M')}."
+                    msg = f"⏰ Скоро визит\\! Ждем Вас на услугу *{escape_md(service_name)}* сегодня в {escape_md(appt_time.strftime('%H:%M'))}\\."
                     try:
                         await bot.send_message(user_tg_id, msg, parse_mode="MarkdownV2")
                     except Exception as e:

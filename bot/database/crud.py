@@ -37,12 +37,40 @@ async def get_active_services(session: AsyncSession) -> list[Service]:
     result = await session.execute(stmt)
     return list(result.scalars().all())
 
+async def get_all_services(session: AsyncSession) -> list[Service]:
+    stmt = select(Service)
+    result = await session.execute(stmt)
+    return list(result.scalars().all())
+
+async def update_service_status(session: AsyncSession, service_id: int, is_active: bool) -> bool:
+    stmt = update(Service).where(Service.id == service_id).values(is_active=is_active)
+    result = await session.execute(stmt)
+    await session.commit()
+    return result.rowcount > 0
+
+async def delete_service(session: AsyncSession, service_id: int) -> bool:
+    stmt = delete(Service).where(Service.id == service_id)
+    result = await session.execute(stmt)
+    await session.commit()
+    return result.rowcount > 0
+
 async def add_service(session: AsyncSession, name: str, description: str, price: int, duration_minutes: int) -> Service:
     service = Service(name=name, description=description, price=price, duration_minutes=duration_minutes)
     session.add(service)
     await session.commit()
     await session.refresh(service)
     return service
+
+async def update_service(session: AsyncSession, service_id: int, name: str, description: str, price: int, duration_minutes: int) -> bool:
+    stmt = update(Service).where(Service.id == service_id).values(
+        name=name,
+        description=description,
+        price=price,
+        duration_minutes=duration_minutes
+    )
+    result = await session.execute(stmt)
+    await session.commit()
+    return result.rowcount > 0
 
 async def get_service(session: AsyncSession, service_id: int) -> Service:
     stmt = select(Service).where(Service.id == service_id)
@@ -75,11 +103,31 @@ async def get_all_active_appointments(session: AsyncSession) -> list[Appointment
     result = await session.execute(stmt)
     return list(result.scalars().all())
 
+async def get_all_user_appointments_admin(session: AsyncSession, user_id: int) -> list[Appointment]:
+    stmt = select(Appointment).where(Appointment.user_id == user_id).options(selectinload(Appointment.service), selectinload(Appointment.user))
+    result = await session.execute(stmt)
+    return list(result.scalars().all())
+
+async def get_user_by_id(session: AsyncSession, user_id: int) -> User:
+    stmt = select(User).where(User.id == user_id)
+    result = await session.execute(stmt)
+    return result.scalar_one_or_none()
+
 async def cancel_appointment(session: AsyncSession, appointment_id: int) -> bool:
     stmt = update(Appointment).where(Appointment.id == appointment_id).values(status="cancelled")
     result = await session.execute(stmt)
     await session.commit()
     return result.rowcount > 0
+
+async def mark_reminder_sent(session: AsyncSession, appointment_id: int, reminder_type: str):
+    if reminder_type == "24h":
+        stmt = update(Appointment).where(Appointment.id == appointment_id).values(reminder_24h_sent=True)
+    elif reminder_type == "2h":
+        stmt = update(Appointment).where(Appointment.id == appointment_id).values(reminder_2h_sent=True)
+    else:
+        return
+    await session.execute(stmt)
+    await session.commit()
 
 async def get_schedule(session: AsyncSession) -> list[Schedule]:
     stmt = select(Schedule).order_by(Schedule.day_of_week)

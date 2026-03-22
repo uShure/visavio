@@ -1,6 +1,6 @@
 # Telegram Бот для онлайн-записи (Сфера услуг)
 
-Асинхронный и масштабируемый Telegram-бот для онлайн-записи, разработанный на Python 3.11+ с использованием Aiogram 3.x, SQLAlchemy (PostgreSQL/SQLite) и интеграцией ИИ через OpenRouter.
+Асинхронный и масштабируемый Telegram-бот для онлайн-записи, разработанный на Python 3.11+ с использованием Aiogram 3.x, SQLAlchemy (SQLite) и интеграцией ИИ через OpenRouter.
 
 ## Требования
 
@@ -18,6 +18,10 @@
 ## Инструкция по установке и запуску
 
 1. **Клонируйте репозиторий и перейдите в папку с проектом:**
+   ```bash
+   git clone <URL>
+   cd <название_папки>
+   ```
 
 2. **Создайте и активируйте виртуальное окружение:**
    ```bash
@@ -42,7 +46,7 @@
    BOT_TOKEN=ваш_токен_от_BotFather
    ADMIN_ID=ваш_telegram_id
    OPENROUTER_API_KEY=ваш_api_ключ_openrouter
-   DB_URL=sqlite+aiosqlite:///data.db
+   DATABASE_URL=sqlite+aiosqlite:///bot.db
    ```
 
 5. **Запустите бота:**

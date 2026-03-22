@@ -1,5 +1,7 @@
 .env
 data.db
+bot.db
+output.log
 __pycache__/
 *.py[cod]
 *$py.class

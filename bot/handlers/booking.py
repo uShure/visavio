@@ -6,6 +6,7 @@ from bot.database.db import get_db_session
 from bot.keyboards.client_kb import get_services_list, get_confirmation_kb, get_main_menu
 from bot.utils.states import BookingState
 from bot.utils.calendar import generate_calendar, generate_time_slots
+from bot.utils.text import escape_md
 from bot.config import config
 from datetime import datetime, timedelta
 
@@ -89,12 +90,17 @@ async def process_time(callback: CallbackQuery, state: FSMContext):
     async for session in get_db_session():
         service = await get_service(session, data["service_id"])
 
+        esc_name = escape_md(service.name)
+        esc_date = escape_md(data['date'])
+        esc_time = escape_md(data['time'])
+        esc_price = escape_md(str(service.price))
+
         text = (
             "📋 *Подтверждение записи*\n\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата: {data['date']}\n"
-            f"🕒 Время: {data['time']}\n"
-            f"💵 Стоимость: {service.price}₽\n\n"
+            f"🔹 Услуга: {esc_name}\n"
+            f"🗓 Дата: {esc_date}\n"
+            f"🕒 Время: {esc_time}\n"
+            f"💵 Стоимость: {esc_price}₽\n\n"
             "Все верно?"
         )
 
@@ -121,12 +127,17 @@ async def process_confirm(callback: CallbackQuery, state: FSMContext):
         service = await get_service(session, data["service_id"])
 
         # Notify admin
+        esc_user_name = escape_md(callback.from_user.full_name)
+        esc_user_handle = escape_md(callback.from_user.username or "")
+        esc_service = escape_md(service.name)
+        esc_dt = escape_md(dt_obj.strftime('%d.%m.%Y %H:%M'))
+
         await callback.bot.send_message(
             config.ADMIN_ID,
-            f"🔔 *Новая запись!*\n\n"
-            f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата и время: {dt_obj.strftime('%d.%m.%Y %H:%M')}",
+            f"🔔 *Новая запись\\!*\n\n"
+            f"👤 Клиент: {esc_user_name} \\(@{esc_user_handle}\\)\n"
+            f"🔹 Услуга: {esc_service}\n"
+            f"🗓 Дата и время: {esc_dt}",
             parse_mode="MarkdownV2"
         )
 

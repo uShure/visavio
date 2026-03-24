@@ -6,6 +6,7 @@ from bot.database.db import get_db_session
 from bot.keyboards.client_kb import get_services_list, get_confirmation_kb, get_main_menu
 from bot.utils.states import BookingState
 from bot.utils.calendar import generate_calendar, generate_time_slots
+from bot.utils.text import escape_md
 from bot.config import config
 from datetime import datetime, timedelta
 
@@ -91,9 +92,9 @@ async def process_time(callback: CallbackQuery, state: FSMContext):
 
         text = (
             "📋 *Подтверждение записи*\n\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата: {data['date']}\n"
-            f"🕒 Время: {data['time']}\n"
+            f"🔹 Услуга: {escape_md(service.name)}\n"
+            f"🗓 Дата: {escape_md(data['date'])}\n"
+            f"🕒 Время: {escape_md(data['time'])}\n"
             f"💵 Стоимость: {service.price}₽\n\n"
             "Все верно?"
         )
@@ -112,21 +113,48 @@ async def process_confirm(callback: CallbackQuery, state: FSMContext):
     dt_obj = datetime.strptime(date_str, "%Y-%m-%d %H:%M")
 
     async for session in get_db_session():
+        service = await get_service(session, data["service_id"])
+
+        # Double check schedule and intervals to prevent double booking
+        day_of_week = dt_obj.weekday()
+        schedule = await get_schedule_for_day(session, day_of_week)
+        if not schedule or not schedule.is_working_day:
+             await callback.message.edit_text("К сожалению, в этот день мастер не работает. Пожалуйста, выберите другое время.", reply_markup=get_main_menu())
+             await state.clear()
+             return
+
+        # Check for occupied slots
+        all_appts = await get_all_active_appointments(session)
+        target_end_dt = dt_obj + timedelta(minutes=service.duration_minutes)
+        is_occupied = False
+
+        for a in all_appts:
+            if a.appointment_date.date() == dt_obj.date():
+                occ_start = a.appointment_date
+                occ_end = occ_start + timedelta(minutes=a.service.duration_minutes)
+                if dt_obj < occ_end and target_end_dt > occ_start:
+                    is_occupied = True
+                    break
+
+        if is_occupied:
+            await callback.message.edit_text("К сожалению, это время уже занято. Пожалуйста, выберите другое время.", reply_markup=get_main_menu())
+            await state.clear()
+            return
+
         appt = await create_appointment(
             session,
             telegram_id=callback.from_user.id,
             service_id=data["service_id"],
             appointment_date=dt_obj
         )
-        service = await get_service(session, data["service_id"])
 
         # Notify admin
         await callback.bot.send_message(
             config.ADMIN_ID,
-            f"🔔 *Новая запись!*\n\n"
-            f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата и время: {dt_obj.strftime('%d.%m.%Y %H:%M')}",
+            f"🔔 *Новая запись\\!*\n\n"
+            f"👤 Клиент: {escape_md(callback.from_user.full_name)} \\(@{escape_md(callback.from_user.username)}\\)\n"
+            f"🔹 Услуга: {escape_md(service.name)}\n"
+            f"🗓 Дата и время: {escape_md(dt_obj.strftime('%d.%m.%Y %H:%M'))}",
             parse_mode="MarkdownV2"
         )
 

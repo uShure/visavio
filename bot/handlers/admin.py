@@ -2,10 +2,11 @@ from aiogram import Router, F
 from aiogram.filters import Command
 from aiogram.types import Message, CallbackQuery
 from aiogram.fsm.context import FSMContext
-from bot.database.crud import add_service, get_active_services, get_all_active_appointments, get_all_users, cancel_appointment, get_schedule, update_schedule
+from bot.database.crud import add_service, get_active_services, get_all_active_appointments, get_all_users, cancel_appointment, get_schedule, update_schedule, get_user_appointments
 from bot.database.db import get_db_session
 from bot.keyboards.admin_kb import get_admin_main_menu, get_admin_services_menu, get_cancel_admin_action, get_admin_schedule_days, get_admin_schedule_is_working
 from bot.utils.states import AdminServiceState, AdminMailingState, CommunicationState, AdminScheduleState
+from bot.utils.text import escape_md
 from bot.config import config
 
 router = Router()
@@ -177,7 +178,7 @@ async def admin_appointments(callback: CallbackQuery):
 
         for a in appts:
             date_str = a.appointment_date.strftime("%d.%m %H:%M")
-            text += f"ID: {a.id} | {date_str} - {a.service.name} ({a.user.name})\n"
+            text += f"ID: {a.id} \\| {escape_md(date_str)} \\- {escape_md(a.service.name)} \\({escape_md(a.user.name)}\\)\n"
             builder.row(InlineKeyboardButton(text=f"❌ Отменить запись #{a.id}", callback_data=f"admin_cancel_appt_{a.id}"))
 
         builder.row(InlineKeyboardButton(text="🔙 Назад", callback_data="admin_main"))
@@ -202,7 +203,7 @@ async def admin_cancel_appt(callback: CallbackQuery):
             try:
                 await callback.bot.send_message(
                     user_id,
-                    f"⚠️ Ваша запись на услугу *{service_name}* ({date_str}) была отменена администратором.",
+                    f"⚠️ Ваша запись на услугу *{escape_md(service_name)}* \\({escape_md(date_str)}\\) была отменена администратором\\.",
                     parse_mode="MarkdownV2"
                 )
             except Exception:
@@ -218,11 +219,34 @@ async def admin_crm(callback: CallbackQuery):
         users = await get_all_users(session)
         text = "👥 *Список клиентов:*\n\n"
         for u in users:
-            text += f"{u.id}: {u.name} (TG: {u.telegram_id})\n"
+            text += f"ID {u.id}: {escape_md(u.name)} \\(TG: {u.telegram_id}\\)\n"
+
+            # Fetch user appointment history for CRM
+            user_appts = await get_user_appointments(session, u.telegram_id)
+            if user_appts:
+                text += "   История записей:\n"
+                for a in user_appts:
+                    status = "✅" if a.status == "active" else "❌" if a.status == "cancelled" else "🏁"
+                    date_str = a.appointment_date.strftime("%d.%m.%Y %H:%M")
+                    text += f"   ▫️ {escape_md(a.service.name)} — {escape_md(date_str)} \\[{status}\\]\n"
+            else:
+                text += "   Нет записей\\.\n"
+            text += "\n"
 
         from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
         kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="admin_main")]])
-        await callback.message.edit_text(text, reply_markup=kb, parse_mode="MarkdownV2")
+
+        # Split text into chunks if it's too long for a single message
+        if len(text) > 4000:
+            parts = [text[i:i+4000] for i in range(0, len(text), 4000)]
+            for i, part in enumerate(parts):
+                if i == len(parts) - 1:
+                    await callback.message.answer(part, reply_markup=kb, parse_mode="MarkdownV2")
+                else:
+                    await callback.message.answer(part, parse_mode="MarkdownV2")
+            await callback.message.delete()
+        else:
+            await callback.message.edit_text(text, reply_markup=kb, parse_mode="MarkdownV2")
 
 @router.callback_query(F.data == "admin_mass_mail")
 async def admin_mass_mail_start(callback: CallbackQuery, state: FSMContext):
@@ -269,7 +293,7 @@ async def admin_reply_to_client(message: Message):
                 # Send reply to client
                 await message.bot.send_message(
                     client_id,
-                    f"📨 *Ответ от мастера:*\n\n{message.text}",
+                    f"📨 *Ответ от мастера:*\n\n{escape_md(message.text)}",
                     parse_mode="MarkdownV2"
                 )
                 await message.reply("Ответ успешно отправлен клиенту.")

@@ -75,6 +75,20 @@ async def get_all_active_appointments(session: AsyncSession) -> list[Appointment
     result = await session.execute(stmt)
     return list(result.scalars().all())
 
+async def mark_reminder_sent(session: AsyncSession, appointment_id: int, reminder_type: str) -> bool:
+    values = {}
+    if reminder_type == "24h":
+        values["reminder_24h_sent"] = True
+    elif reminder_type == "2h":
+        values["reminder_2h_sent"] = True
+    else:
+        return False
+
+    stmt = update(Appointment).where(Appointment.id == appointment_id).values(**values)
+    result = await session.execute(stmt)
+    await session.commit()
+    return result.rowcount > 0
+
 async def cancel_appointment(session: AsyncSession, appointment_id: int) -> bool:
     stmt = update(Appointment).where(Appointment.id == appointment_id).values(status="cancelled")
     result = await session.execute(stmt)

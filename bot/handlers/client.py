@@ -3,6 +3,7 @@ from aiogram.filters import CommandStart, Command
 from aiogram.types import Message, CallbackQuery
 from aiogram.fsm.context import FSMContext
 from bot.database.crud import get_or_create_user, get_active_services, get_user_appointments, get_service, update_ai_context, get_ai_context, cancel_appointment
+from bot.utils.text import escape_md
 from bot.database.db import get_db_session
 from bot.keyboards.client_kb import get_main_menu, get_services_list
 from bot.services.ai import get_ai_response
@@ -51,9 +52,9 @@ async def service_info(callback: CallbackQuery):
     async for session in get_db_session():
         service = await get_service(session, service_id)
         if service:
-            text = f"🔹 *{service.name}*\n\n"
+            text = f"🔹 *{escape_md(service.name)}*\n\n"
             if service.description:
-                text += f"Описание: {service.description}\n"
+                text += f"Описание: {escape_md(service.description)}\n"
             text += f"💵 Цена: {service.price}₽\n"
             text += f"⏱ Длительность: {service.duration_minutes} мин\n"
 
@@ -76,7 +77,7 @@ async def my_appointments(callback: CallbackQuery):
         for a in appts:
             status = "✅ Актуально" if a.status == "active" else "❌ Отменено" if a.status == "cancelled" else "🏁 Завершено"
             date_str = a.appointment_date.strftime("%d.%m.%Y %H:%M")
-            text += f"▫️ {a.service.name} — {date_str} [{status}]\n"
+            text += f"▫️ {escape_md(a.service.name)} — {escape_md(date_str)} \\[{escape_md(status)}\\]\n"
 
         from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
         from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -102,10 +103,10 @@ async def process_client_cancel_appt(callback: CallbackQuery):
             # Notify admin
             await callback.bot.send_message(
                 config.ADMIN_ID,
-                f"⚠️ *Отмена записи клиентом!*\n\n"
-                f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-                f"🔹 Услуга: {target_appt.service.name}\n"
-                f"🗓 Дата и время: {target_appt.appointment_date.strftime('%d.%m.%Y %H:%M')}",
+                rf"⚠️ *Отмена записи клиентом\!*" + "\n\n"
+                rf"👤 Клиент: {escape_md(callback.from_user.full_name)} \(@{escape_md(callback.from_user.username)}\)" + "\n"
+                rf"🔹 Услуга: {escape_md(target_appt.service.name)}" + "\n"
+                rf"🗓 Дата и время: {escape_md(target_appt.appointment_date.strftime('%d.%m.%Y %H:%M'))}",
                 parse_mode="MarkdownV2"
             )
 

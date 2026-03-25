@@ -2,6 +2,7 @@ from aiogram import Router, F
 from aiogram.types import CallbackQuery
 from aiogram.fsm.context import FSMContext
 from bot.database.crud import get_active_services, get_service, create_appointment, get_schedule_for_day, get_all_active_appointments
+from bot.utils.text import escape_md
 from bot.database.db import get_db_session
 from bot.keyboards.client_kb import get_services_list, get_confirmation_kb, get_main_menu
 from bot.utils.states import BookingState
@@ -91,9 +92,9 @@ async def process_time(callback: CallbackQuery, state: FSMContext):
 
         text = (
             "📋 *Подтверждение записи*\n\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата: {data['date']}\n"
-            f"🕒 Время: {data['time']}\n"
+            f"🔹 Услуга: {escape_md(service.name)}\n"
+            f"🗓 Дата: {escape_md(data['date'])}\n"
+            f"🕒 Время: {escape_md(data['time'])}\n"
             f"💵 Стоимость: {service.price}₽\n\n"
             "Все верно?"
         )
@@ -123,10 +124,10 @@ async def process_confirm(callback: CallbackQuery, state: FSMContext):
         # Notify admin
         await callback.bot.send_message(
             config.ADMIN_ID,
-            f"🔔 *Новая запись!*\n\n"
-            f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата и время: {dt_obj.strftime('%d.%m.%Y %H:%M')}",
+            rf"🔔 *Новая запись\!*" + "\n\n"
+            rf"👤 Клиент: {escape_md(callback.from_user.full_name)} \(@{escape_md(callback.from_user.username)}\)" + "\n"
+            rf"🔹 Услуга: {escape_md(service.name)}" + "\n"
+            rf"🗓 Дата и время: {escape_md(dt_obj.strftime('%d.%m.%Y %H:%M'))}",
             parse_mode="MarkdownV2"
         )
 

@@ -13,7 +13,7 @@ def get_admin_main_menu() -> InlineKeyboardMarkup:
 def get_admin_services_menu() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     builder.row(InlineKeyboardButton(text="➕ Добавить услугу", callback_data="admin_add_service"))
-    # Can add edit/delete options later
+    builder.row(InlineKeyboardButton(text="✏️ Редактировать услугу", callback_data="admin_edit_service_list"))
     builder.row(InlineKeyboardButton(text="🔙 В админ-панель", callback_data="admin_main"))
     return builder.as_markup()
 

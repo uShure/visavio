@@ -49,6 +49,21 @@ async def get_service(session: AsyncSession, service_id: int) -> Service:
     result = await session.execute(stmt)
     return result.scalar_one_or_none()
 
+async def update_service(session: AsyncSession, service_id: int, name: str, description: str, price: int, duration_minutes: int):
+    stmt = update(Service).where(Service.id == service_id).values(
+        name=name,
+        description=description,
+        price=price,
+        duration_minutes=duration_minutes
+    )
+    await session.execute(stmt)
+    await session.commit()
+
+async def deactivate_service(session: AsyncSession, service_id: int):
+    stmt = update(Service).where(Service.id == service_id).values(is_active=False)
+    await session.execute(stmt)
+    await session.commit()
+
 async def create_appointment(session: AsyncSession, telegram_id: int, service_id: int, appointment_date: datetime) -> Appointment:
     user = await get_user_by_telegram_id(session, telegram_id)
     appointment = Appointment(
@@ -74,6 +89,14 @@ async def get_all_active_appointments(session: AsyncSession) -> list[Appointment
     stmt = select(Appointment).where(Appointment.status == "active").options(selectinload(Appointment.service), selectinload(Appointment.user))
     result = await session.execute(stmt)
     return list(result.scalars().all())
+
+async def update_appointment_reminder_flag(session: AsyncSession, appointment_id: int, flag_name: str):
+    if flag_name not in ["reminder_24h_sent", "reminder_2h_sent"]:
+        return
+
+    stmt = update(Appointment).where(Appointment.id == appointment_id).values(**{flag_name: True})
+    await session.execute(stmt)
+    await session.commit()
 
 async def cancel_appointment(session: AsyncSession, appointment_id: int) -> bool:
     stmt = update(Appointment).where(Appointment.id == appointment_id).values(status="cancelled")

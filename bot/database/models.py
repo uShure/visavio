@@ -1,62 +1,73 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Text, JSON
-from sqlalchemy.orm import declarative_base, relationship
 from datetime import datetime
+from sqlalchemy import BigInteger, Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text, JSON
+from sqlalchemy.orm import declarative_base, relationship
 
 Base = declarative_base()
 
 class User(Base):
     __tablename__ = 'users'
 
-    id = Column(Integer, primary_key=True, index=True)
-    telegram_id = Column(Integer, unique=True, index=True)
-    name = Column(String)
-    phone = Column(String, nullable=True)
+    telegram_id = Column(BigInteger, primary_key=True)
+    full_name = Column(String(255), nullable=True)
+    phone = Column(String(20), nullable=True)
     is_admin = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 
-    appointments = relationship("Appointment", back_populates="user")
-    ai_context = relationship("AIContext", back_populates="user", uselist=False)
+    # Relationships
+    appointments = relationship("Appointment", back_populates="user", cascade="all, delete-orphan")
+    ai_contexts = relationship("AIContext", back_populates="user", cascade="all, delete-orphan", uselist=False)
+
+    def __repr__(self):
+        return f"<User {self.telegram_id}>"
 
 class Service(Base):
     __tablename__ = 'services'
 
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String)
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
-    price = Column(Integer)
-    duration_minutes = Column(Integer, default=60)
+    price = Column(Float, nullable=False)
+    duration_minutes = Column(Integer, nullable=False)
     is_active = Column(Boolean, default=True)
 
+    # Relationships
     appointments = relationship("Appointment", back_populates="service")
+
+    def __repr__(self):
+        return f"<Service {self.name}>"
 
 class Appointment(Base):
     __tablename__ = 'appointments'
 
-    id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey('users.id'))
-    service_id = Column(Integer, ForeignKey('services.id'))
-    appointment_date = Column(DateTime)
-    status = Column(String, default="active") # active, completed, cancelled
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(BigInteger, ForeignKey('users.telegram_id'), nullable=False)
+    service_id = Column(Integer, ForeignKey('services.id'), nullable=False)
+    appointment_datetime = Column(DateTime, nullable=False)
+    status = Column(String(50), default="актуально")  # e.g., актуально, завершено, отменено
+
+    # Flags for notification system
+    reminder_24h_sent = Column(Boolean, default=False)
+    reminder_2h_sent = Column(Boolean, default=False)
+
     created_at = Column(DateTime, default=datetime.utcnow)
 
+    # Relationships
     user = relationship("User", back_populates="appointments")
     service = relationship("Service", back_populates="appointments")
 
-class AIContext(Base):
-    __tablename__ = 'ai_context'
+    def __repr__(self):
+        return f"<Appointment {self.id} for User {self.user_id}>"
 
-    id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey('users.id'), unique=True)
-    history = Column(JSON, default=list) # List of message dicts {"role": "...", "content": "..."}
+class AIContext(Base):
+    __tablename__ = 'ai_contexts'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(BigInteger, ForeignKey('users.telegram_id'), nullable=False, unique=True)
+    dialogue_history = Column(JSON, default=list)  # Store list of messages {role: ..., content: ...}
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
-    user = relationship("User", back_populates="ai_context")
+    # Relationships
+    user = relationship("User", back_populates="ai_contexts")
 
-class Schedule(Base):
-    __tablename__ = 'schedule'
-
-    id = Column(Integer, primary_key=True, index=True)
-    day_of_week = Column(Integer, unique=True) # 0 = Monday, 6 = Sunday
-    is_working_day = Column(Boolean, default=True)
-    start_time = Column(String, default="09:00")
-    end_time = Column(String, default="18:00")
+    def __repr__(self):
+        return f"<AIContext for User {self.user_id}>"

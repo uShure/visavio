@@ -75,6 +75,18 @@ async def get_all_active_appointments(session: AsyncSession) -> list[Appointment
     result = await session.execute(stmt)
     return list(result.scalars().all())
 
+async def update_appointment_reminders(session: AsyncSession, appointment_id: int, reminder_24h_sent: bool = None, reminder_2h_sent: bool = None):
+    values = {}
+    if reminder_24h_sent is not None:
+        values["reminder_24h_sent"] = reminder_24h_sent
+    if reminder_2h_sent is not None:
+        values["reminder_2h_sent"] = reminder_2h_sent
+
+    if values:
+        stmt = update(Appointment).where(Appointment.id == appointment_id).values(**values)
+        await session.execute(stmt)
+        await session.commit()
+
 async def cancel_appointment(session: AsyncSession, appointment_id: int) -> bool:
     stmt = update(Appointment).where(Appointment.id == appointment_id).values(status="cancelled")
     result = await session.execute(stmt)
@@ -118,7 +130,7 @@ async def update_ai_context(session: AsyncSession, telegram_id: int, new_message
     context = result.scalar_one_or_none()
 
     if context:
-        # Keep only the last 15 messages (plus system prompt, which is handled in service)
-        updated_history = (context.history + new_messages)[-15:]
+        # Keep only the last 14 messages max
+        updated_history = (context.history + new_messages)[-14:]
         context.history = updated_history
         await session.commit()

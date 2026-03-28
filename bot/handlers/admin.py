@@ -6,6 +6,7 @@ from bot.database.crud import add_service, get_active_services, get_all_active_a
 from bot.database.db import get_db_session
 from bot.keyboards.admin_kb import get_admin_main_menu, get_admin_services_menu, get_cancel_admin_action, get_admin_schedule_days, get_admin_schedule_is_working
 from bot.utils.states import AdminServiceState, AdminMailingState, CommunicationState, AdminScheduleState
+from bot.utils.text import escape_md
 from bot.config import config
 
 router = Router()
@@ -100,13 +101,15 @@ async def admin_schedule(callback: CallbackQuery):
         schedule = await get_schedule(session)
 
         days_str = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
-        text = "📅 *График работы:*\n\n"
+        text = rf"📅 *График работы:*" + "\n\n"
         for s in schedule:
             day_name = days_str[s.day_of_week]
             if s.is_working_day:
-                text += f"✅ {day_name}: {s.start_time} - {s.end_time}\n"
+                safe_start = escape_md(s.start_time)
+                safe_end = escape_md(s.end_time)
+                text += rf"✅ {day_name}: {safe_start} \- {safe_end}" + "\n"
             else:
-                text += f"❌ {day_name}: Выходной\n"
+                text += rf"❌ {day_name}: Выходной" + "\n"
 
         text += "\nВыберите день недели для редактирования:"
         await callback.message.edit_text(text, reply_markup=get_admin_schedule_days(), parse_mode="MarkdownV2")
@@ -121,7 +124,7 @@ async def admin_sched_day(callback: CallbackQuery, state: FSMContext):
     day_name = days_str[day_of_week]
 
     await callback.message.edit_text(
-        f"Редактирование: *{day_name}*\n\nУстановите статус дня:",
+        rf"Редактирование: *{day_name}*" + "\n\nУстановите статус дня:",
         reply_markup=get_admin_schedule_is_working(),
         parse_mode="MarkdownV2"
     )
@@ -170,14 +173,16 @@ async def admin_appointments(callback: CallbackQuery):
             await callback.message.edit_text("Актуальных записей нет.", reply_markup=get_admin_main_menu())
             return
 
-        text = "🗓 *Актуальные записи:*\n\n"
+        text = rf"🗓 *Актуальные записи:*" + "\n\n"
         from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
         from aiogram.utils.keyboard import InlineKeyboardBuilder
         builder = InlineKeyboardBuilder()
 
         for a in appts:
-            date_str = a.appointment_date.strftime("%d.%m %H:%M")
-            text += f"ID: {a.id} | {date_str} - {a.service.name} ({a.user.name})\n"
+            safe_date = escape_md(a.appointment_date.strftime("%d.%m %H:%M"))
+            safe_service = escape_md(a.service.name)
+            safe_user = escape_md(a.user.name)
+            text += rf"ID: {a.id} \| {safe_date} \- {safe_service} \({safe_user}\)" + "\n"
             builder.row(InlineKeyboardButton(text=f"❌ Отменить запись #{a.id}", callback_data=f"admin_cancel_appt_{a.id}"))
 
         builder.row(InlineKeyboardButton(text="🔙 Назад", callback_data="admin_main"))
@@ -195,14 +200,14 @@ async def admin_cancel_appt(callback: CallbackQuery):
         if target_appt:
             await cancel_appointment(session, appt_id)
             user_id = target_appt.user.telegram_id
-            service_name = target_appt.service.name
-            date_str = target_appt.appointment_date.strftime("%d.%m.%Y %H:%M")
+            safe_service_name = escape_md(target_appt.service.name)
+            safe_date_str = escape_md(target_appt.appointment_date.strftime("%d.%m.%Y %H:%M"))
 
             # Notify user
             try:
                 await callback.bot.send_message(
                     user_id,
-                    f"⚠️ Ваша запись на услугу *{service_name}* ({date_str}) была отменена администратором.",
+                    rf"⚠️ Ваша запись на услугу *{safe_service_name}* \({safe_date_str}\) была отменена администратором\.",
                     parse_mode="MarkdownV2"
                 )
             except Exception:
@@ -216,9 +221,10 @@ async def admin_crm(callback: CallbackQuery):
     if not is_admin(callback.from_user.id): return
     async for session in get_db_session():
         users = await get_all_users(session)
-        text = "👥 *Список клиентов:*\n\n"
+        text = rf"👥 *Список клиентов:*" + "\n\n"
         for u in users:
-            text += f"{u.id}: {u.name} (TG: {u.telegram_id})\n"
+            safe_name = escape_md(u.name)
+            text += rf"{u.id}: {safe_name} \(TG: {u.telegram_id}\)" + "\n"
 
         from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
         kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="admin_main")]])
@@ -267,9 +273,10 @@ async def admin_reply_to_client(message: Message):
                 client_id = int(original_text[start_idx:end_idx])
 
                 # Send reply to client
+                safe_msg = escape_md(message.text)
                 await message.bot.send_message(
                     client_id,
-                    f"📨 *Ответ от мастера:*\n\n{message.text}",
+                    rf"📨 *Ответ от мастера:*" + "\n\n" + safe_msg,
                     parse_mode="MarkdownV2"
                 )
                 await message.reply("Ответ успешно отправлен клиенту.")

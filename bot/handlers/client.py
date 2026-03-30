@@ -51,11 +51,17 @@ async def service_info(callback: CallbackQuery):
     async for session in get_db_session():
         service = await get_service(session, service_id)
         if service:
-            text = f"🔹 *{service.name}*\n\n"
+            from bot.utils.text import escape_md
+            svc_name = escape_md(service.name)
+            svc_desc = escape_md(service.description) if service.description else ""
+            svc_price = escape_md(service.price)
+            svc_duration = escape_md(service.duration_minutes)
+
+            text = f"🔹 *{svc_name}*\n\n"
             if service.description:
-                text += f"Описание: {service.description}\n"
-            text += f"💵 Цена: {service.price}₽\n"
-            text += f"⏱ Длительность: {service.duration_minutes} мин\n"
+                text += f"Описание: {svc_desc}\n"
+            text += f"💵 Цена: {svc_price}₽\n"
+            text += f"⏱ Длительность: {svc_duration} мин\n"
 
             # Reusing the get_services_list logic by just adding a back button.
             # In a real app we might want a specific keyboard here.
@@ -72,11 +78,13 @@ async def my_appointments(callback: CallbackQuery):
             await callback.message.edit_text("У вас пока нет записей.", reply_markup=get_main_menu())
             return
 
+        from bot.utils.text import escape_md
         text = "👤 *Ваши записи:*\n\n"
         for a in appts:
             status = "✅ Актуально" if a.status == "active" else "❌ Отменено" if a.status == "cancelled" else "🏁 Завершено"
-            date_str = a.appointment_date.strftime("%d.%m.%Y %H:%M")
-            text += f"▫️ {a.service.name} — {date_str} [{status}]\n"
+            date_str = escape_md(a.appointment_date.strftime("%d.%m.%Y %H:%M"))
+            svc_name = escape_md(a.service.name)
+            text += f"▫️ {svc_name} — {date_str} \\[{status}\\]\n"
 
         from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
         from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -100,12 +108,18 @@ async def process_client_cancel_appt(callback: CallbackQuery):
             await cancel_appointment(session, appt_id)
 
             # Notify admin
+            from bot.utils.text import escape_md
+            client_name = escape_md(callback.from_user.full_name)
+            client_username = escape_md(callback.from_user.username) if callback.from_user.username else ""
+            svc_name = escape_md(target_appt.service.name)
+            date_str = escape_md(target_appt.appointment_date.strftime('%d.%m.%Y %H:%M'))
+
             await callback.bot.send_message(
                 config.ADMIN_ID,
-                f"⚠️ *Отмена записи клиентом!*\n\n"
-                f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-                f"🔹 Услуга: {target_appt.service.name}\n"
-                f"🗓 Дата и время: {target_appt.appointment_date.strftime('%d.%m.%Y %H:%M')}",
+                f"⚠️ *Отмена записи клиентом\\!*\n\n"
+                f"👤 Клиент: {client_name} \\(@{client_username}\\)\n"
+                f"🔹 Услуга: {svc_name}\n"
+                f"🗓 Дата и время: {date_str}",
                 parse_mode="MarkdownV2"
             )
 

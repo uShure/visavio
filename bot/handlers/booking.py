@@ -89,12 +89,18 @@ async def process_time(callback: CallbackQuery, state: FSMContext):
     async for session in get_db_session():
         service = await get_service(session, data["service_id"])
 
+        from bot.utils.text import escape_md
+        svc_name = escape_md(service.name)
+        date_str = escape_md(data['date'])
+        time_s = escape_md(data['time'])
+        price = escape_md(service.price)
+
         text = (
             "📋 *Подтверждение записи*\n\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата: {data['date']}\n"
-            f"🕒 Время: {data['time']}\n"
-            f"💵 Стоимость: {service.price}₽\n\n"
+            f"🔹 Услуга: {svc_name}\n"
+            f"🗓 Дата: {date_str}\n"
+            f"🕒 Время: {time_s}\n"
+            f"💵 Стоимость: {price}₽\n\n"
             "Все верно?"
         )
 
@@ -112,21 +118,48 @@ async def process_confirm(callback: CallbackQuery, state: FSMContext):
     dt_obj = datetime.strptime(date_str, "%Y-%m-%d %H:%M")
 
     async for session in get_db_session():
+        service = await get_service(session, data["service_id"])
+
+        # Validation check for double-booking
+        all_appts = await get_all_active_appointments(session)
+        is_occupied = False
+        target_start = dt_obj
+        target_end = target_start + timedelta(minutes=service.duration_minutes)
+
+        for a in all_appts:
+            if a.appointment_date.date() == target_start.date():
+                occ_start = a.appointment_date
+                occ_end = occ_start + timedelta(minutes=a.service.duration_minutes)
+                # Overlap condition
+                if target_start < occ_end and target_end > occ_start:
+                    is_occupied = True
+                    break
+
+        if is_occupied:
+            await callback.message.edit_text("К сожалению, это время только что было занято. Пожалуйста, выберите другое.", reply_markup=get_main_menu())
+            await state.clear()
+            return
+
         appt = await create_appointment(
             session,
             telegram_id=callback.from_user.id,
             service_id=data["service_id"],
             appointment_date=dt_obj
         )
-        service = await get_service(session, data["service_id"])
 
         # Notify admin
+        from bot.utils.text import escape_md
+        client_name = escape_md(callback.from_user.full_name)
+        client_username = escape_md(callback.from_user.username) if callback.from_user.username else ""
+        svc_name = escape_md(service.name)
+        dt_str = escape_md(dt_obj.strftime('%d.%m.%Y %H:%M'))
+
         await callback.bot.send_message(
             config.ADMIN_ID,
-            f"🔔 *Новая запись!*\n\n"
-            f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата и время: {dt_obj.strftime('%d.%m.%Y %H:%M')}",
+            f"🔔 *Новая запись\\!*\n\n"
+            f"👤 Клиент: {client_name} \\(@{client_username}\\)\n"
+            f"🔹 Услуга: {svc_name}\n"
+            f"🗓 Дата и время: {dt_str}",
             parse_mode="MarkdownV2"
         )
 

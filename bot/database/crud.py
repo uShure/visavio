@@ -49,6 +49,25 @@ async def get_service(session: AsyncSession, service_id: int) -> Service:
     result = await session.execute(stmt)
     return result.scalar_one_or_none()
 
+async def update_service(session: AsyncSession, service_id: int, name: str, description: str, price: int, duration_minutes: int) -> Service:
+    stmt = update(Service).where(Service.id == service_id).values(
+        name=name, description=description, price=price, duration_minutes=duration_minutes
+    )
+    await session.execute(stmt)
+    await session.commit()
+    return await get_service(session, service_id)
+
+async def deactivate_service(session: AsyncSession, service_id: int) -> bool:
+    stmt = update(Service).where(Service.id == service_id).values(is_active=False)
+    result = await session.execute(stmt)
+    await session.commit()
+    return result.rowcount > 0
+
+async def get_all_services(session: AsyncSession) -> list[Service]:
+    stmt = select(Service)
+    result = await session.execute(stmt)
+    return list(result.scalars().all())
+
 async def create_appointment(session: AsyncSession, telegram_id: int, service_id: int, appointment_date: datetime) -> Appointment:
     user = await get_user_by_telegram_id(session, telegram_id)
     appointment = Appointment(
@@ -67,6 +86,11 @@ async def get_user_appointments(session: AsyncSession, telegram_id: int) -> list
     if not user: return []
 
     stmt = select(Appointment).where(Appointment.user_id == user.id).options(selectinload(Appointment.service))
+    result = await session.execute(stmt)
+    return list(result.scalars().all())
+
+async def get_user_appointments_by_id(session: AsyncSession, user_id: int) -> list[Appointment]:
+    stmt = select(Appointment).where(Appointment.user_id == user_id).options(selectinload(Appointment.service))
     result = await session.execute(stmt)
     return list(result.scalars().all())
 

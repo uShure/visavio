@@ -37,6 +37,8 @@ class Appointment(Base):
     service_id = Column(Integer, ForeignKey('services.id'))
     appointment_date = Column(DateTime)
     status = Column(String, default="active") # active, completed, cancelled
+    reminder_24h_sent = Column(Boolean, default=False)
+    reminder_2h_sent = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     user = relationship("User", back_populates="appointments")

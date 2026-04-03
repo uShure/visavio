@@ -4,18 +4,20 @@ from datetime import datetime
 
 Base = declarative_base()
 
+from sqlalchemy import BigInteger
+
 class User(Base):
     __tablename__ = 'users'
 
     id = Column(Integer, primary_key=True, index=True)
-    telegram_id = Column(Integer, unique=True, index=True)
+    telegram_id = Column(BigInteger, unique=True, index=True)
     name = Column(String)
     phone = Column(String, nullable=True)
     is_admin = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     appointments = relationship("Appointment", back_populates="user")
-    ai_context = relationship("AIContext", back_populates="user", uselist=False)
+    ai_context = relationship("AI_Context", back_populates="user", uselist=False)
 
 class Service(Base):
     __tablename__ = 'services'
@@ -39,10 +41,13 @@ class Appointment(Base):
     status = Column(String, default="active") # active, completed, cancelled
     created_at = Column(DateTime, default=datetime.utcnow)
 
+    reminder_24h_sent = Column(Boolean, default=False)
+    reminder_2h_sent = Column(Boolean, default=False)
+
     user = relationship("User", back_populates="appointments")
     service = relationship("Service", back_populates="appointments")
 
-class AIContext(Base):
+class AI_Context(Base):
     __tablename__ = 'ai_context'
 
     id = Column(Integer, primary_key=True, index=True)
@@ -56,7 +61,8 @@ class Schedule(Base):
     __tablename__ = 'schedule'
 
     id = Column(Integer, primary_key=True, index=True)
-    day_of_week = Column(Integer, unique=True) # 0 = Monday, 6 = Sunday
+    day_of_week = Column(Integer, unique=True, nullable=True) # 0 = Monday, 6 = Sunday
+    date = Column(DateTime, unique=True, nullable=True) # Used for specific overrides
     is_working_day = Column(Boolean, default=True)
     start_time = Column(String, default="09:00")
     end_time = Column(String, default="18:00")

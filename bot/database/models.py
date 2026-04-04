@@ -1,62 +1,77 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Text, JSON
-from sqlalchemy.orm import declarative_base, relationship
+import enum
+from typing import Optional, List
 from datetime import datetime
+from sqlalchemy import BigInteger, Integer, String, Float, DateTime, Enum, ForeignKey, JSON, Boolean
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-Base = declarative_base()
+class Base(DeclarativeBase):
+    pass
+
+class Role(str, enum.Enum):
+    CLIENT = "client"
+    ADMIN = "admin"
+
+class AppointmentStatus(str, enum.Enum):
+    ACTUAL = "actual"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
 
 class User(Base):
-    __tablename__ = 'users'
+    __tablename__ = "users"
 
-    id = Column(Integer, primary_key=True, index=True)
-    telegram_id = Column(Integer, unique=True, index=True)
-    name = Column(String)
-    phone = Column(String, nullable=True)
-    is_admin = Column(Boolean, default=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    telegram_id: Mapped[int] = mapped_column(BigInteger, unique=True, index=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    phone: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    role: Mapped[Role] = mapped_column(Enum(Role), default=Role.CLIENT)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
-    appointments = relationship("Appointment", back_populates="user")
-    ai_context = relationship("AIContext", back_populates="user", uselist=False)
+    appointments: Mapped[List["Appointment"]] = relationship("Appointment", back_populates="user", cascade="all, delete-orphan")
+    ai_context: Mapped[Optional["AIContext"]] = relationship("AIContext", back_populates="user", uselist=False, cascade="all, delete-orphan")
 
 class Service(Base):
-    __tablename__ = 'services'
+    __tablename__ = "services"
 
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String)
-    description = Column(Text, nullable=True)
-    price = Column(Integer)
-    duration_minutes = Column(Integer, default=60)
-    is_active = Column(Boolean, default=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    price: Mapped[float] = mapped_column(Float, nullable=False)
+    duration: Mapped[int] = mapped_column(Integer, nullable=False)  # in minutes
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
-    appointments = relationship("Appointment", back_populates="service")
+    appointments: Mapped[List["Appointment"]] = relationship("Appointment", back_populates="service")
 
 class Appointment(Base):
-    __tablename__ = 'appointments'
+    __tablename__ = "appointments"
 
-    id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey('users.id'))
-    service_id = Column(Integer, ForeignKey('services.id'))
-    appointment_date = Column(DateTime)
-    status = Column(String, default="active") # active, completed, cancelled
-    created_at = Column(DateTime, default=datetime.utcnow)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    service_id: Mapped[int] = mapped_column(ForeignKey("services.id"))
+    date_time: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    status: Mapped[AppointmentStatus] = mapped_column(Enum(AppointmentStatus), default=AppointmentStatus.ACTUAL)
+    reminder_24h_sent: Mapped[bool] = mapped_column(Boolean, default=False)
+    reminder_2h_sent: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
-    user = relationship("User", back_populates="appointments")
-    service = relationship("Service", back_populates="appointments")
+    user: Mapped["User"] = relationship("User", back_populates="appointments")
+    service: Mapped["Service"] = relationship("Service", back_populates="appointments")
 
 class AIContext(Base):
-    __tablename__ = 'ai_context'
+    __tablename__ = "ai_context"
 
-    id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey('users.id'), unique=True)
-    history = Column(JSON, default=list) # List of message dicts {"role": "...", "content": "..."}
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True)
+    history: Mapped[list] = mapped_column(JSON, default=list) # List of message dicts
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
-    user = relationship("User", back_populates="ai_context")
+    user: Mapped["User"] = relationship("User", back_populates="ai_context")
 
 class Schedule(Base):
-    __tablename__ = 'schedule'
+    """Admin's custom working schedule configuration."""
+    __tablename__ = "schedule"
 
-    id = Column(Integer, primary_key=True, index=True)
-    day_of_week = Column(Integer, unique=True) # 0 = Monday, 6 = Sunday
-    is_working_day = Column(Boolean, default=True)
-    start_time = Column(String, default="09:00")
-    end_time = Column(String, default="18:00")
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    day_of_week: Mapped[int] = mapped_column(Integer, nullable=False) # 0-6 (Monday-Sunday)
+    start_time: Mapped[str] = mapped_column(String, nullable=False) # e.g. "09:00"
+    end_time: Mapped[str] = mapped_column(String, nullable=False) # e.g. "18:00"
+    is_working: Mapped[bool] = mapped_column(Boolean, default=True)

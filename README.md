@@ -1,80 +1,54 @@
-# Telegram Бот для онлайн-записи (Сфера услуг)
+# Telegram Booking Bot
 
-Асинхронный и масштабируемый Telegram-бот для онлайн-записи, разработанный на Python 3.11+ с использованием Aiogram 3.x, SQLAlchemy (PostgreSQL/SQLite) и интеграцией ИИ через OpenRouter.
+A complete, asynchronous Telegram bot for booking online services, featuring an AI assistant integration via OpenRouter API, administrative panels, and appointment scheduling.
 
-## Требования
+## Tech Stack
+- **Python:** 3.11+
+- **Framework:** Aiogram 3.x
+- **Database:** SQLAlchemy (async), aiosqlite (SQLite for MVP)
+- **Task Scheduler:** APScheduler
+- **AI Integration:** OpenRouter API
 
-- Python 3.11+
+## Prerequisites
+- Python 3.11 or higher
+- A Telegram bot token obtained from [@BotFather](https://t.me/BotFather)
+- An API key from OpenRouter
 
-## Стек технологий
+## Setup Instructions
 
-- Python 3.11+
-- Aiogram 3.x
-- SQLAlchemy 2.0+ (Асинхронная) + aiosqlite
-- APScheduler
-- Pydantic Settings
-- OpenRouter API
-
-## Инструкция по установке и запуску
-
-1. **Клонируйте репозиторий и перейдите в папку с проектом:**
-
-2. **Создайте и активируйте виртуальное окружение:**
+1. **Clone the repository** (or navigate to the project directory):
    ```bash
-   python -m venv venv
-   source venv/bin/activate  # Для Linux/MacOS
-   venv\Scripts\activate  # Для Windows
+   cd path/to/project
    ```
 
-3. **Установите зависимости:**
+2. **Create a virtual environment**:
+   ```bash
+   python -m venv venv
+   source venv/bin/activate  # On Windows use: venv\Scripts\activate
+   ```
+
+3. **Install the dependencies**:
    ```bash
    pip install -r requirements.txt
    ```
 
-4. **Настройте переменные окружения:**
-   Скопируйте файл `.env.example` в `.env`:
+4. **Configure Environment Variables**:
+   Copy `.env.example` to `.env`:
    ```bash
    cp .env.example .env
    ```
+   Open the `.env` file and fill in your details:
+   - `BOT_TOKEN`: Your Telegram bot token.
+   - `OPENROUTER_API_KEY`: Your OpenRouter API key.
+   - `ADMIN_IDS`: A comma-separated list of Telegram User IDs that should have admin access.
+   - `DATABASE_URL`: Database connection string (defaults to `sqlite+aiosqlite:///bot.db`).
 
-   Отредактируйте файл `.env` и укажите ваши данные:
-   ```env
-   BOT_TOKEN=ваш_токен_от_BotFather
-   ADMIN_ID=ваш_telegram_id
-   OPENROUTER_API_KEY=ваш_api_ключ_openrouter
-   DB_URL=sqlite+aiosqlite:///data.db
-   ```
+## Running the Bot
 
-5. **Запустите бота:**
-   ```bash
-   python -m bot.main
-   ```
+To start the bot, run the following command from the root directory:
 
-## Архитектура и структура
-Проект разделен на логические модули для удобства поддержки и масштабируемости:
-- `bot/main.py`: Точка входа, инициализация бота, БД и планировщика задач.
-- `bot/config.py`: Загрузка конфигурации из `.env`.
-- `bot/database/`: Модели данных SQLAlchemy и CRUD операции.
-- `bot/handlers/`: Обработчики сообщений и callback-ов (client, admin, booking).
-- `bot/keyboards/`: Inline клавиатуры для различных сценариев (client, admin).
-- `bot/services/`: Интеграция со сторонними сервисами (AI, Scheduler).
-- `bot/utils/`: Вспомогательные утилиты, FSM состояния, логгер, генератор календаря.
+```bash
+python -m bot.main
+```
 
-## Функционал
-
-### Для Клиента
-- Главное меню с навигацией по услугам и записи.
-- Просмотр услуг и цен.
-- Онлайн-запись с выбором свободных дат и времени (основано на графике работы мастера).
-- Просмотр своих записей.
-- Связь с мастером напрямую.
-- Чат с ИИ-помощником для консультации по услугам.
-
-### Для Администратора
-- Панель управления (вызывается командой `/admin`).
-- Управление услугами (добавление новых).
-- Управление графиком работы (выбор рабочих/выходных дней, установка часов работы).
-- Просмотр и отмена актуальных записей.
-- Просмотр списка клиентов (CRM).
-- Массовая рассылка сообщений клиентам.
-- Общение с клиентами от имени бота.
+The database tables will be created automatically on the first run.

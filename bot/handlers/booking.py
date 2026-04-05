@@ -6,6 +6,7 @@ from bot.database.db import get_db_session
 from bot.keyboards.client_kb import get_services_list, get_confirmation_kb, get_main_menu
 from bot.utils.states import BookingState
 from bot.utils.calendar import generate_calendar, generate_time_slots
+from bot.utils.text import escape_md
 from bot.config import config
 from datetime import datetime, timedelta
 
@@ -91,17 +92,16 @@ async def process_time(callback: CallbackQuery, state: FSMContext):
 
         text = (
             "📋 *Подтверждение записи*\n\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата: {data['date']}\n"
-            f"🕒 Время: {data['time']}\n"
+            f"🔹 Услуга: {escape_md(service.name)}\n"
+            f"🗓 Дата: {escape_md(data['date'])}\n"
+            f"🕒 Время: {escape_md(data['time'])}\n"
             f"💵 Стоимость: {service.price}₽\n\n"
             "Все верно?"
         )
 
         await callback.message.edit_text(
             text,
-            reply_markup=get_confirmation_kb(),
-            parse_mode="MarkdownV2"
+            reply_markup=get_confirmation_kb()
         )
         await state.set_state(BookingState.confirming)
 
@@ -112,26 +112,48 @@ async def process_confirm(callback: CallbackQuery, state: FSMContext):
     dt_obj = datetime.strptime(date_str, "%Y-%m-%d %H:%M")
 
     async for session in get_db_session():
+        # Check if the time slot is still available
+        all_appts = await get_all_active_appointments(session)
+        service = await get_service(session, data["service_id"])
+
+        slot_start_dt = dt_obj
+        slot_end_dt = dt_obj + timedelta(minutes=service.duration_minutes)
+
+        is_occupied = False
+        for a in all_appts:
+            if a.appointment_date.date() == dt_obj.date():
+                a_start_dt = a.appointment_date
+                a_end_dt = a_start_dt + timedelta(minutes=a.service.duration_minutes)
+                if slot_start_dt < a_end_dt and slot_end_dt > a_start_dt:
+                    is_occupied = True
+                    break
+
+        if is_occupied:
+            await callback.message.edit_text(
+                "❌ К сожалению, это время уже занято\\. Пожалуйста, выберите другое время\\.",
+                reply_markup=get_main_menu()
+            )
+            await state.clear()
+            return
+
         appt = await create_appointment(
             session,
             telegram_id=callback.from_user.id,
             service_id=data["service_id"],
             appointment_date=dt_obj
         )
-        service = await get_service(session, data["service_id"])
 
         # Notify admin
         await callback.bot.send_message(
             config.ADMIN_ID,
-            f"🔔 *Новая запись!*\n\n"
-            f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата и время: {dt_obj.strftime('%d.%m.%Y %H:%M')}",
-            parse_mode="MarkdownV2"
+            f"🔔 *Новая запись\\!*\n\n"
+            f"👤 Клиент: {escape_md(callback.from_user.full_name)} \\(@{escape_md(callback.from_user.username)}\\)\n"
+            f"🔹 Услуга: {escape_md(service.name)}\n"
+            f"🗓 Дата и время: {escape_md(dt_obj.strftime('%d.%m.%Y %H:%M'))}"
         )
 
         await callback.message.edit_text(
-            "✅ Запись успешно оформлена! Ждем вас в назначенное время.",
+            "✅ Запись успешно оформлена\\! Ждем вас в назначенное время\\.",
             reply_markup=get_main_menu()
         )
     await state.clear()
@@ -148,6 +170,6 @@ async def process_cancel_confirm(callback: CallbackQuery, state: FSMContext):
 async def process_cancel_booking(callback: CallbackQuery, state: FSMContext):
     await state.clear()
     await callback.message.edit_text(
-        "Действие отменено.",
+        "Действие отменено\\.",
         reply_markup=get_main_menu()
     )

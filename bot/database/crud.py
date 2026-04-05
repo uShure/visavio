@@ -81,6 +81,16 @@ async def cancel_appointment(session: AsyncSession, appointment_id: int) -> bool
     await session.commit()
     return result.rowcount > 0
 
+async def mark_reminder_sent(session: AsyncSession, appointment_id: int, reminder_type: str):
+    if reminder_type == "24h":
+        stmt = update(Appointment).where(Appointment.id == appointment_id).values(reminder_24h_sent=True)
+    elif reminder_type == "2h":
+        stmt = update(Appointment).where(Appointment.id == appointment_id).values(reminder_2h_sent=True)
+    else:
+        return
+    await session.execute(stmt)
+    await session.commit()
+
 async def get_schedule(session: AsyncSession) -> list[Schedule]:
     stmt = select(Schedule).order_by(Schedule.day_of_week)
     result = await session.execute(stmt)

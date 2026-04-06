@@ -16,8 +16,14 @@ async def main():
     # Initialize DB
     await init_db()
 
+    from aiogram.client.default import DefaultBotProperties
+    from aiogram.enums import ParseMode
+
     # Initialize Bot and Dispatcher
-    bot = Bot(token=config.BOT_TOKEN)
+    bot = Bot(
+        token=config.BOT_TOKEN,
+        default=DefaultBotProperties(parse_mode=ParseMode.MARKDOWN_V2)
+    )
     dp = Dispatcher(storage=MemoryStorage())
 
     # Include routers

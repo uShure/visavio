@@ -1,8 +1,24 @@
+# Environment variables
 .env
-data.db
+.env.*
+!.env.example
+
+# Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
 *$py.class
+
+# SQLite database
+*.sqlite3
+*.db
+
+# Logs
+logs/
+*.log
+
+# IDEs and environments
+.vscode/
+.idea/
 venv/
 env/
 .venv/

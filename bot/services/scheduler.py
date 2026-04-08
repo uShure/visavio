@@ -1,48 +1,109 @@
-from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from aiogram import Bot
+import logging
 from datetime import datetime, timedelta
-from bot.database.db import get_db_session
-from bot.database.crud import get_all_active_appointments
-from bot.utils.logger import logger
+from sqlalchemy import select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
+from bot.database.models import Appointment, User, Service
+from bot.database.db import AsyncSessionLocal
+from aiogram import Bot
+from bot.utils.text import escape_md
 
-scheduler = AsyncIOScheduler()
+logger = logging.getLogger(__name__)
 
-async def send_reminders(bot: Bot):
-    """Sends reminders for 24h and 2h before the appointment."""
-    async for session in get_db_session():
-        try:
-            appointments = await get_all_active_appointments(session)
-            now = datetime.now()
+async def notify_admin_booking_changed(bot: Bot, admin_ids: list[int], appointment: Appointment, action: str):
+    """
+    Instantly notifies all admins when a booking is created or cancelled.
+    action: "created" | "cancelled"
+    """
+    action_text = "Новая запись" if action == "created" else "Запись отменена клиентом"
 
-            for appt in appointments:
-                user_tg_id = appt.user.telegram_id
-                service_name = appt.service.name
-                appt_time = appt.appointment_date
+    # Needs async session to load relationships if they aren't eager loaded
+    async with AsyncSessionLocal() as session:
+        # Re-fetch appointment with relationships
+        stmt = select(Appointment).where(Appointment.id == appointment.id)
+        result = await session.execute(stmt)
+        apt = result.scalar_one_or_none()
+        if not apt:
+            return
 
-                time_diff = appt_time - now
+        # load user and service
+        user = await session.get(User, apt.user_id)
+        service = await session.get(Service, apt.service_id)
 
-                # Check 24 hours reminder
-                if timedelta(hours=23, minutes=55) <= time_diff <= timedelta(hours=24, minutes=5):
-                    # We need a flag in the database to prevent duplicate sending in real production,
-                    # but for simplicity, we check within a small 10-minute window and run cron every 10 min
-                    msg = f"🔔 Напоминание! Вы записаны на услугу *{service_name}* завтра в {appt_time.strftime('%H:%M')}."
-                    try:
-                        await bot.send_message(user_tg_id, msg, parse_mode="MarkdownV2")
-                    except Exception as e:
-                        logger.error(f"Failed to send 24h reminder to {user_tg_id}: {e}")
+        msg = (
+            f"🔔 *{escape_md(action_text)}*\n\n"
+            f"👤 Клиент: {escape_md(user.full_name)} {escape_md(user.username if user.username else '')}\n"
+            f"📞 Телефон: {escape_md(user.phone or 'Не указан')}\n"
+            f"💇‍♀️ Услуга: {escape_md(service.name)}\n"
+            f"🗓 Дата: {escape_md(apt.datetime_start.strftime('%d.%m.%Y %H:%M'))}"
+        )
 
-                # Check 2 hours reminder
-                elif timedelta(hours=1, minutes=55) <= time_diff <= timedelta(hours=2, minutes=5):
-                    msg = f"⏰ Скоро визит! Ждем Вас на услугу *{service_name}* сегодня в {appt_time.strftime('%H:%M')}."
-                    try:
-                        await bot.send_message(user_tg_id, msg, parse_mode="MarkdownV2")
-                    except Exception as e:
-                        logger.error(f"Failed to send 2h reminder to {user_tg_id}: {e}")
-        except Exception as e:
-            logger.error(f"Error checking reminders: {e}")
+        for admin_id in admin_ids:
+            try:
+                await bot.send_message(chat_id=admin_id, text=msg)
+            except Exception as e:
+                logger.error(f"Failed to send admin notification to {admin_id}: {e}")
 
-def setup_scheduler(bot: Bot):
-    scheduler.add_job(send_reminders, 'cron', minute='*/10', args=[bot])
-    scheduler.start()
-    logger.info("Scheduler started.")
+
+async def check_reminders(bot: Bot):
+    """
+    Scheduled job to check for upcoming appointments and send reminders.
+    Sends reminders at exactly 24h and 2h before the appointment.
+    """
+    now = datetime.now()
+
+    # 24h reminder window: appointments starting in between 23h and 24h
+    window_24h_start = now + timedelta(hours=23)
+    window_24h_end = now + timedelta(hours=24)
+
+    # 2h reminder window: appointments starting in between 1h and 2h
+    window_2h_start = now + timedelta(hours=1)
+    window_2h_end = now + timedelta(hours=2)
+
+    async with AsyncSessionLocal() as session:
+        # Check 24h reminders
+        stmt_24h = select(Appointment).where(
+            and_(
+                Appointment.status == "active",
+                Appointment.reminder_24h_sent == False,
+                Appointment.datetime_start >= window_24h_start,
+                Appointment.datetime_start <= window_24h_end
+            )
+        )
+        result_24h = await session.execute(stmt_24h)
+        for apt in result_24h.scalars():
+            await send_reminder(bot, session, apt, "24 часа")
+            apt.reminder_24h_sent = True
+
+        # Check 2h reminders
+        stmt_2h = select(Appointment).where(
+            and_(
+                Appointment.status == "active",
+                Appointment.reminder_2h_sent == False,
+                Appointment.datetime_start >= window_2h_start,
+                Appointment.datetime_start <= window_2h_end
+            )
+        )
+        result_2h = await session.execute(stmt_2h)
+        for apt in result_2h.scalars():
+            await send_reminder(bot, session, apt, "2 часа")
+            apt.reminder_2h_sent = True
+
+        await session.commit()
+
+async def send_reminder(bot: Bot, session: AsyncSession, appointment: Appointment, time_left: str):
+    """Helper to send the actual reminder message to the client."""
+    user = await session.get(User, appointment.user_id)
+    service = await session.get(Service, appointment.service_id)
+
+    msg = (
+        f"⏳ *Напоминание о записи*\n\n"
+        f"Здравствуйте, {escape_md(user.full_name)}\\!\n"
+        f"Напоминаем, что через {escape_md(time_left)} у вас запись:\n"
+        f"💇‍♀️ Услуга: {escape_md(service.name)}\n"
+        f"🗓 Время: {escape_md(appointment.datetime_start.strftime('%d.%m.%Y %H:%M'))}\n\n"
+        f"Ждем вас\\!"
+    )
+    try:
+        await bot.send_message(chat_id=user.id, text=msg)
+    except Exception as e:
+        logger.error(f"Failed to send reminder to user {user.id}: {e}")

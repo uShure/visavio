@@ -1,34 +1,21 @@
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.utils.keyboard import InlineKeyboardBuilder
-from bot.database.models import Service
 
-def get_main_menu() -> InlineKeyboardMarkup:
+def main_menu_kb() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    builder.row(InlineKeyboardButton(text="🗓 Записаться", callback_data="book_appointment"))
-    builder.row(InlineKeyboardButton(text="💇‍♀️ Услуги и цены", callback_data="view_services"))
+    builder.row(InlineKeyboardButton(text="🗓 Записаться", callback_data="booking_start"))
+    builder.row(InlineKeyboardButton(text="💇‍♀️ Услуги и цены", callback_data="services_list"))
     builder.row(InlineKeyboardButton(text="🤖 Спросить помощника", callback_data="ask_ai"))
     builder.row(InlineKeyboardButton(text="📞 Связаться с мастером", callback_data="contact_master"))
     builder.row(InlineKeyboardButton(text="👤 Мои записи", callback_data="my_appointments"))
     return builder.as_markup()
 
-def get_services_list(services: list[Service], booking: bool = False) -> InlineKeyboardMarkup:
+def cancel_action_kb() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    for s in services:
-        cb_data = f"select_service_{s.id}" if booking else f"info_service_{s.id}"
-        builder.row(InlineKeyboardButton(text=f"{s.name} - {s.price}₽", callback_data=cb_data))
-
-    builder.row(InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_main"))
+    builder.button(text="❌ Отмена", callback_data="cancel_action")
     return builder.as_markup()
 
-def get_cancel_booking() -> InlineKeyboardMarkup:
+def ai_chat_kb() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    builder.row(InlineKeyboardButton(text="Отменить запись", callback_data="cancel_booking"))
-    return builder.as_markup()
-
-def get_confirmation_kb() -> InlineKeyboardMarkup:
-    builder = InlineKeyboardBuilder()
-    builder.row(
-        InlineKeyboardButton(text="✅ Подтвердить", callback_data="confirm_booking_yes"),
-        InlineKeyboardButton(text="❌ Отмена", callback_data="confirm_booking_no")
-    )
+    builder.button(text="🔙 В главное меню", callback_data="main_menu")
     return builder.as_markup()

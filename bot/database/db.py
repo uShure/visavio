@@ -32,6 +32,6 @@ async def init_db():
                 session.add(Schedule(day_of_week=i, is_working_day=is_working))
         await session.commit()
 
-async def get_db_session() -> AsyncSession:
+async def get_db_session() -> AsyncSession: # type: ignore
     async with AsyncSessionLocal() as session:
-        yield session
+        yield session # type: ignore

@@ -8,6 +8,7 @@ from bot.keyboards.client_kb import get_main_menu, get_services_list
 from bot.services.ai import get_ai_response
 from bot.utils.states import CommunicationState
 from bot.config import config
+from bot.utils.text import escape_md
 
 router = Router()
 
@@ -41,8 +42,7 @@ async def view_services(callback: CallbackQuery):
 
         await callback.message.edit_text(
             "💇‍♀️ *Наши услуги и цены:*\n\nВыберите услугу для подробной информации:",
-            reply_markup=get_services_list(services),
-            parse_mode="MarkdownV2"
+            reply_markup=get_services_list(services)
         )
 
 @router.callback_query(F.data.startswith("info_service_"))
@@ -51,17 +51,22 @@ async def service_info(callback: CallbackQuery):
     async for session in get_db_session():
         service = await get_service(session, service_id)
         if service:
-            text = f"🔹 *{service.name}*\n\n"
+            safe_name = escape_md(service.name)
+            safe_desc = escape_md(service.description) if service.description else ""
+            safe_price = escape_md(str(service.price))
+            safe_duration = escape_md(str(service.duration_minutes))
+
+            text = f"🔹 *{safe_name}*\n\n"
             if service.description:
-                text += f"Описание: {service.description}\n"
-            text += f"💵 Цена: {service.price}₽\n"
-            text += f"⏱ Длительность: {service.duration_minutes} мин\n"
+                text += f"Описание: {safe_desc}\n"
+            text += f"💵 Цена: {safe_price}₽\n"
+            text += f"⏱ Длительность: {safe_duration} мин\n"
 
             # Reusing the get_services_list logic by just adding a back button.
             # In a real app we might want a specific keyboard here.
             from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
             kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 К списку услуг", callback_data="view_services")]])
-            await callback.message.edit_text(text, reply_markup=kb, parse_mode="MarkdownV2")
+            await callback.message.edit_text(text, reply_markup=kb)
 
 @router.callback_query(F.data == "my_appointments")
 async def my_appointments(callback: CallbackQuery):
@@ -76,7 +81,10 @@ async def my_appointments(callback: CallbackQuery):
         for a in appts:
             status = "✅ Актуально" if a.status == "active" else "❌ Отменено" if a.status == "cancelled" else "🏁 Завершено"
             date_str = a.appointment_date.strftime("%d.%m.%Y %H:%M")
-            text += f"▫️ {a.service.name} — {date_str} [{status}]\n"
+            safe_service_name = escape_md(a.service.name)
+            safe_date_str = escape_md(date_str)
+            safe_status = escape_md(status)
+            text += f"▫️ {safe_service_name} — {safe_date_str} \\[{safe_status}\\]\n"
 
         from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
         from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -86,7 +94,7 @@ async def my_appointments(callback: CallbackQuery):
                 builder.row(InlineKeyboardButton(text=f"❌ Отменить запись на {a.service.name} ({a.appointment_date.strftime('%d.%m %H:%M')})", callback_data=f"client_cancel_appt_{a.id}"))
         builder.row(InlineKeyboardButton(text="🔙 В главное меню", callback_data="back_to_main"))
 
-        await callback.message.edit_text(text, reply_markup=builder.as_markup(), parse_mode="MarkdownV2")
+        await callback.message.edit_text(text, reply_markup=builder.as_markup())
 
 @router.callback_query(F.data.startswith("client_cancel_appt_"))
 async def process_client_cancel_appt(callback: CallbackQuery):
@@ -100,13 +108,17 @@ async def process_client_cancel_appt(callback: CallbackQuery):
             await cancel_appointment(session, appt_id)
 
             # Notify admin
+            safe_full_name = escape_md(callback.from_user.full_name)
+            safe_username = escape_md(callback.from_user.username or "нет_юзернейма")
+            safe_service = escape_md(target_appt.service.name)
+            safe_dt = escape_md(target_appt.appointment_date.strftime('%d.%m.%Y %H:%M'))
+
             await callback.bot.send_message(
                 config.ADMIN_ID,
-                f"⚠️ *Отмена записи клиентом!*\n\n"
-                f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-                f"🔹 Услуга: {target_appt.service.name}\n"
-                f"🗓 Дата и время: {target_appt.appointment_date.strftime('%d.%m.%Y %H:%M')}",
-                parse_mode="MarkdownV2"
+                f"⚠️ *Отмена записи клиентом\\!*\n\n"
+                f"👤 Клиент: {safe_full_name} \\(@{safe_username}\\)\n"
+                f"🔹 Услуга: {safe_service}\n"
+                f"🗓 Дата и время: {safe_dt}"
             )
 
             await callback.answer("Запись отменена", show_alert=True)
@@ -165,4 +177,9 @@ async def process_ai_chat(message: Message, state: FSMContext):
         ]
         await update_ai_context(session, message.from_user.id, new_messages)
 
-        await message.answer(response)
+        # AI responses shouldn't have raw unescaped markdown if using markdown parser,
+        # but OpenRouter responses might contain markdown we can't easily escape blindly without breaking format.
+        # However, for telegram MarkdownV2, typical markdown from GPT needs escaping if we use MarkdownV2 globally.
+        # It is safer to escape it fully, or temporarily disable parse_mode for AI message if complex formatting.
+        # For AI messages, disable ParseMode to avoid syntax crashes while retaining plain text formatting.
+        await message.answer(response, parse_mode="")

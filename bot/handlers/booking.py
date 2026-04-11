@@ -8,6 +8,7 @@ from bot.utils.states import BookingState
 from bot.utils.calendar import generate_calendar, generate_time_slots
 from bot.config import config
 from datetime import datetime, timedelta
+from bot.utils.text import escape_md
 
 router = Router()
 
@@ -89,19 +90,23 @@ async def process_time(callback: CallbackQuery, state: FSMContext):
     async for session in get_db_session():
         service = await get_service(session, data["service_id"])
 
+        safe_name = escape_md(service.name)
+        safe_date = escape_md(data['date'])
+        safe_time = escape_md(data['time'])
+        safe_price = escape_md(str(service.price))
+
         text = (
             "📋 *Подтверждение записи*\n\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата: {data['date']}\n"
-            f"🕒 Время: {data['time']}\n"
-            f"💵 Стоимость: {service.price}₽\n\n"
+            f"🔹 Услуга: {safe_name}\n"
+            f"🗓 Дата: {safe_date}\n"
+            f"🕒 Время: {safe_time}\n"
+            f"💵 Стоимость: {safe_price}₽\n\n"
             "Все верно?"
         )
 
         await callback.message.edit_text(
             text,
-            reply_markup=get_confirmation_kb(),
-            parse_mode="MarkdownV2"
+            reply_markup=get_confirmation_kb()
         )
         await state.set_state(BookingState.confirming)
 
@@ -121,17 +126,21 @@ async def process_confirm(callback: CallbackQuery, state: FSMContext):
         service = await get_service(session, data["service_id"])
 
         # Notify admin
+        safe_full_name = escape_md(callback.from_user.full_name)
+        safe_username = escape_md(callback.from_user.username or "нет_юзернейма")
+        safe_service = escape_md(service.name)
+        safe_dt = escape_md(dt_obj.strftime('%d.%m.%Y %H:%M'))
+
         await callback.bot.send_message(
             config.ADMIN_ID,
-            f"🔔 *Новая запись!*\n\n"
-            f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата и время: {dt_obj.strftime('%d.%m.%Y %H:%M')}",
-            parse_mode="MarkdownV2"
+            f"🔔 *Новая запись\\!*\n\n"
+            f"👤 Клиент: {safe_full_name} \\(@{safe_username}\\)\n"
+            f"🔹 Услуга: {safe_service}\n"
+            f"🗓 Дата и время: {safe_dt}"
         )
 
         await callback.message.edit_text(
-            "✅ Запись успешно оформлена! Ждем вас в назначенное время.",
+            "✅ Запись успешно оформлена\\! Ждем вас в назначенное время\\.",
             reply_markup=get_main_menu()
         )
     await state.clear()
@@ -139,7 +148,7 @@ async def process_confirm(callback: CallbackQuery, state: FSMContext):
 @router.callback_query(BookingState.confirming, F.data == "confirm_booking_no")
 async def process_cancel_confirm(callback: CallbackQuery, state: FSMContext):
     await callback.message.edit_text(
-        "Запись отменена. Возврат в главное меню.",
+        "Запись отменена\\. Возврат в главное меню\\.",
         reply_markup=get_main_menu()
     )
     await state.clear()
@@ -148,6 +157,6 @@ async def process_cancel_confirm(callback: CallbackQuery, state: FSMContext):
 async def process_cancel_booking(callback: CallbackQuery, state: FSMContext):
     await state.clear()
     await callback.message.edit_text(
-        "Действие отменено.",
+        "Действие отменено\\.",
         reply_markup=get_main_menu()
     )

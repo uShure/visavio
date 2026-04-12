@@ -81,6 +81,28 @@ async def cancel_appointment(session: AsyncSession, appointment_id: int) -> bool
     await session.commit()
     return result.rowcount > 0
 
+async def update_appointment_reminder_flags(session: AsyncSession, appointment_id: int, flag_24h: bool = False, flag_2h: bool = False):
+    values = {}
+    if flag_24h:
+        values["reminder_24h_sent"] = True
+    if flag_2h:
+        values["reminder_2h_sent"] = True
+
+    if values:
+        stmt = update(Appointment).where(Appointment.id == appointment_id).values(**values)
+        await session.execute(stmt)
+        await session.commit()
+
+async def update_service(session: AsyncSession, service_id: int, **kwargs):
+    stmt = update(Service).where(Service.id == service_id).values(**kwargs)
+    await session.execute(stmt)
+    await session.commit()
+
+async def deactivate_service(session: AsyncSession, service_id: int):
+    stmt = update(Service).where(Service.id == service_id).values(is_active=False)
+    await session.execute(stmt)
+    await session.commit()
+
 async def get_schedule(session: AsyncSession) -> list[Schedule]:
     stmt = select(Schedule).order_by(Schedule.day_of_week)
     result = await session.execute(stmt)
@@ -120,5 +142,6 @@ async def update_ai_context(session: AsyncSession, telegram_id: int, new_message
     if context:
         # Keep only the last 15 messages (plus system prompt, which is handled in service)
         updated_history = (context.history + new_messages)[-15:]
-        context.history = updated_history
+        # Must reassign a new list to trigger SQLAlchemy JSON updates
+        context.history = list(updated_history)
         await session.commit()

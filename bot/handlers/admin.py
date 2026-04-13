@@ -5,6 +5,7 @@ from aiogram.fsm.context import FSMContext
 from bot.database.crud import add_service, get_active_services, get_all_active_appointments, get_all_users, cancel_appointment, get_schedule, update_schedule
 from bot.database.db import get_db_session
 from bot.keyboards.admin_kb import get_admin_main_menu, get_admin_services_menu, get_cancel_admin_action, get_admin_schedule_days, get_admin_schedule_is_working
+from bot.utils.text import escape_md
 from bot.utils.states import AdminServiceState, AdminMailingState, CommunicationState, AdminScheduleState
 from bot.config import config
 
@@ -104,12 +105,14 @@ async def admin_schedule(callback: CallbackQuery):
         for s in schedule:
             day_name = days_str[s.day_of_week]
             if s.is_working_day:
-                text += f"✅ {day_name}: {s.start_time} - {s.end_time}\n"
+                start_md = escape_md(s.start_time)
+                end_md = escape_md(s.end_time)
+                text += f"✅ {day_name}: {start_md} \\- {end_md}\n"
             else:
                 text += f"❌ {day_name}: Выходной\n"
 
         text += "\nВыберите день недели для редактирования:"
-        await callback.message.edit_text(text, reply_markup=get_admin_schedule_days(), parse_mode="MarkdownV2")
+        await callback.message.edit_text(text, reply_markup=get_admin_schedule_days())
 
 @router.callback_query(F.data.startswith("admin_sched_day_"))
 async def admin_sched_day(callback: CallbackQuery, state: FSMContext):
@@ -118,12 +121,11 @@ async def admin_sched_day(callback: CallbackQuery, state: FSMContext):
     await state.update_data(day_of_week=day_of_week)
 
     days_str = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
-    day_name = days_str[day_of_week]
+    day_name = escape_md(days_str[day_of_week])
 
     await callback.message.edit_text(
         f"Редактирование: *{day_name}*\n\nУстановите статус дня:",
-        reply_markup=get_admin_schedule_is_working(),
-        parse_mode="MarkdownV2"
+        reply_markup=get_admin_schedule_is_working()
     )
     await state.set_state(AdminScheduleState.setting_is_working)
 
@@ -167,7 +169,7 @@ async def admin_appointments(callback: CallbackQuery):
     async for session in get_db_session():
         appts = await get_all_active_appointments(session)
         if not appts:
-            await callback.message.edit_text("Актуальных записей нет.", reply_markup=get_admin_main_menu())
+            await callback.message.edit_text("Актуальных записей нет\\.", reply_markup=get_admin_main_menu())
             return
 
         text = "🗓 *Актуальные записи:*\n\n"
@@ -176,13 +178,15 @@ async def admin_appointments(callback: CallbackQuery):
         builder = InlineKeyboardBuilder()
 
         for a in appts:
-            date_str = a.appointment_date.strftime("%d.%m %H:%M")
-            text += f"ID: {a.id} | {date_str} - {a.service.name} ({a.user.name})\n"
+            date_str = escape_md(a.appointment_date.strftime("%d.%m %H:%M"))
+            service_name = escape_md(a.service.name)
+            user_name = escape_md(a.user.name)
+            text += f"ID: {a.id} \\| {date_str} \\- {service_name} \\({user_name}\\)\n"
             builder.row(InlineKeyboardButton(text=f"❌ Отменить запись #{a.id}", callback_data=f"admin_cancel_appt_{a.id}"))
 
         builder.row(InlineKeyboardButton(text="🔙 Назад", callback_data="admin_main"))
 
-        await callback.message.edit_text(text, reply_markup=builder.as_markup(), parse_mode="MarkdownV2")
+        await callback.message.edit_text(text, reply_markup=builder.as_markup())
 
 @router.callback_query(F.data.startswith("admin_cancel_appt_"))
 async def admin_cancel_appt(callback: CallbackQuery):
@@ -200,15 +204,16 @@ async def admin_cancel_appt(callback: CallbackQuery):
 
             # Notify user
             try:
+                service_md = escape_md(service_name)
+                date_md = escape_md(date_str)
                 await callback.bot.send_message(
                     user_id,
-                    f"⚠️ Ваша запись на услугу *{service_name}* ({date_str}) была отменена администратором.",
-                    parse_mode="MarkdownV2"
+                    f"⚠️ Ваша запись на услугу *{service_md}* \\({date_md}\\) была отменена администратором\\."
                 )
             except Exception:
                 pass
 
-            await callback.message.answer(f"Запись #{appt_id} отменена.")
+            await callback.message.answer(f"Запись #{appt_id} отменена\\.")
             await admin_appointments(callback) # Refresh list
 
 @router.callback_query(F.data == "admin_crm")
@@ -218,11 +223,12 @@ async def admin_crm(callback: CallbackQuery):
         users = await get_all_users(session)
         text = "👥 *Список клиентов:*\n\n"
         for u in users:
-            text += f"{u.id}: {u.name} (TG: {u.telegram_id})\n"
+            name_md = escape_md(u.name)
+            text += f"{u.id}: {name_md} \\(TG: {u.telegram_id}\\)\n"
 
         from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
         kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="admin_main")]])
-        await callback.message.edit_text(text, reply_markup=kb, parse_mode="MarkdownV2")
+        await callback.message.edit_text(text, reply_markup=kb)
 
 @router.callback_query(F.data == "admin_mass_mail")
 async def admin_mass_mail_start(callback: CallbackQuery, state: FSMContext):
@@ -267,11 +273,11 @@ async def admin_reply_to_client(message: Message):
                 client_id = int(original_text[start_idx:end_idx])
 
                 # Send reply to client
+                reply_md = escape_md(message.text)
                 await message.bot.send_message(
                     client_id,
-                    f"📨 *Ответ от мастера:*\n\n{message.text}",
-                    parse_mode="MarkdownV2"
+                    f"📨 *Ответ от мастера:*\n\n{reply_md}"
                 )
-                await message.reply("Ответ успешно отправлен клиенту.")
+                await message.reply("Ответ успешно отправлен клиенту\\.")
         except Exception as e:
             await message.reply(f"Ошибка при отправке ответа: {e}")

@@ -4,6 +4,7 @@ from aiogram.fsm.context import FSMContext
 from bot.database.crud import get_active_services, get_service, create_appointment, get_schedule_for_day, get_all_active_appointments
 from bot.database.db import get_db_session
 from bot.keyboards.client_kb import get_services_list, get_confirmation_kb, get_main_menu
+from bot.utils.text import escape_md
 from bot.utils.states import BookingState
 from bot.utils.calendar import generate_calendar, generate_time_slots
 from bot.config import config
@@ -74,8 +75,9 @@ async def process_date(callback: CallbackQuery, state: FSMContext):
                 end_dt = start_dt + timedelta(minutes=a.service.duration_minutes)
                 occupied_intervals.append((start_dt, end_dt))
 
+        date_str_md = escape_md(date_str)
         await callback.message.edit_text(
-            f"🕒 Вы выбрали: {date_str}\nТеперь выберите время:",
+            f"🕒 Вы выбрали: {date_str_md}\nТеперь выберите время:",
             reply_markup=generate_time_slots(date_str, schedule, occupied_intervals, selected_service.duration_minutes)
         )
         await state.set_state(BookingState.choosing_time)
@@ -89,19 +91,22 @@ async def process_time(callback: CallbackQuery, state: FSMContext):
     async for session in get_db_session():
         service = await get_service(session, data["service_id"])
 
+        service_name_md = escape_md(service.name)
+        date_md = escape_md(data['date'])
+        time_md = escape_md(data['time'])
+
         text = (
             "📋 *Подтверждение записи*\n\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата: {data['date']}\n"
-            f"🕒 Время: {data['time']}\n"
+            f"🔹 Услуга: {service_name_md}\n"
+            f"🗓 Дата: {date_md}\n"
+            f"🕒 Время: {time_md}\n"
             f"💵 Стоимость: {service.price}₽\n\n"
             "Все верно?"
         )
 
         await callback.message.edit_text(
             text,
-            reply_markup=get_confirmation_kb(),
-            parse_mode="MarkdownV2"
+            reply_markup=get_confirmation_kb()
         )
         await state.set_state(BookingState.confirming)
 
@@ -121,17 +126,21 @@ async def process_confirm(callback: CallbackQuery, state: FSMContext):
         service = await get_service(session, data["service_id"])
 
         # Notify admin
+        full_name_md = escape_md(callback.from_user.full_name)
+        username_md = escape_md(callback.from_user.username) if callback.from_user.username else "нет"
+        service_md = escape_md(service.name)
+        date_md = escape_md(dt_obj.strftime('%d.%m.%Y %H:%M'))
+
         await callback.bot.send_message(
             config.ADMIN_ID,
-            f"🔔 *Новая запись!*\n\n"
-            f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата и время: {dt_obj.strftime('%d.%m.%Y %H:%M')}",
-            parse_mode="MarkdownV2"
+            f"🔔 *Новая запись\\!*\n\n"
+            f"👤 Клиент: {full_name_md} \\(@{username_md}\\)\n"
+            f"🔹 Услуга: {service_md}\n"
+            f"🗓 Дата и время: {date_md}"
         )
 
         await callback.message.edit_text(
-            "✅ Запись успешно оформлена! Ждем вас в назначенное время.",
+            "✅ Запись успешно оформлена\\! Ждем вас в назначенное время\\.",
             reply_markup=get_main_menu()
         )
     await state.clear()
@@ -139,7 +148,7 @@ async def process_confirm(callback: CallbackQuery, state: FSMContext):
 @router.callback_query(BookingState.confirming, F.data == "confirm_booking_no")
 async def process_cancel_confirm(callback: CallbackQuery, state: FSMContext):
     await callback.message.edit_text(
-        "Запись отменена. Возврат в главное меню.",
+        "Запись отменена\\. Возврат в главное меню\\.",
         reply_markup=get_main_menu()
     )
     await state.clear()
@@ -148,6 +157,6 @@ async def process_cancel_confirm(callback: CallbackQuery, state: FSMContext):
 async def process_cancel_booking(callback: CallbackQuery, state: FSMContext):
     await state.clear()
     await callback.message.edit_text(
-        "Действие отменено.",
+        "Действие отменено\\.",
         reply_markup=get_main_menu()
     )

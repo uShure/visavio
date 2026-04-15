@@ -1,10 +1,7 @@
 import httpx
-import json
 from bot.config import config
 from bot.utils.logger import logger
 
-# Using GPT-3.5-turbo via OpenRouter as a default, but any model can be used.
-# Let's use deepseek-coder since it's commonly free on OpenRouter or a similar model
 MODEL = "openrouter/auto"
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -26,7 +23,6 @@ async def get_ai_response(history: list[dict], new_message: str, services_contex
         "Content-Type": "application/json"
     }
 
-    # Prepend system prompt and context
     full_context = SYSTEM_PROMPT
     if services_context:
         full_context += f"\n\nТекущие услуги и цены:\n{services_context}"
@@ -35,10 +31,7 @@ async def get_ai_response(history: list[dict], new_message: str, services_contex
         {"role": "system", "content": full_context}
     ]
 
-    # Add history
     messages.extend(history)
-
-    # Add new message
     messages.append({"role": "user", "content": new_message})
 
     payload = {

@@ -6,12 +6,13 @@ from bot.database.crud import add_service, get_active_services, get_all_active_a
 from bot.database.db import get_db_session
 from bot.keyboards.admin_kb import get_admin_main_menu, get_admin_services_menu, get_cancel_admin_action, get_admin_schedule_days, get_admin_schedule_is_working
 from bot.utils.states import AdminServiceState, AdminMailingState, CommunicationState, AdminScheduleState
+from bot.utils.text import escape_md
 from bot.config import config
 
 router = Router()
 
 def is_admin(user_id: int) -> bool:
-    return user_id == config.ADMIN_ID
+    return user_id in config.admin_ids
 
 @router.message(Command("admin"))
 async def cmd_admin(message: Message):
@@ -20,8 +21,7 @@ async def cmd_admin(message: Message):
 
     await message.answer(
         "🛠 *Панель администратора*",
-        reply_markup=get_admin_main_menu(),
-        parse_mode="MarkdownV2"
+        reply_markup=get_admin_main_menu()
     )
 
 @router.callback_query(F.data == "admin_main")
@@ -30,8 +30,7 @@ async def admin_main(callback: CallbackQuery, state: FSMContext):
     await state.clear()
     await callback.message.edit_text(
         "🛠 *Панель администратора*",
-        reply_markup=get_admin_main_menu(),
-        parse_mode="MarkdownV2"
+        reply_markup=get_admin_main_menu()
     )
 
 @router.callback_query(F.data == "admin_services")
@@ -41,7 +40,7 @@ async def admin_services(callback: CallbackQuery):
         services = await get_active_services(session)
         text = "Текущие услуги:\n\n"
         for s in services:
-            text += f"- {s.name} ({s.price}₽, {s.duration_minutes}мин)\n"
+            text += f"\\- {escape_md(s.name)} \\({s.price}₽, {s.duration_minutes}мин\\)\n"
 
         await callback.message.edit_text(
             text,
@@ -49,7 +48,7 @@ async def admin_services(callback: CallbackQuery):
         )
 
 @router.callback_query(F.data == "admin_add_service")
-async def admin_add_service_start(callback: CallbackQuery, state: FSMContext):
+async def admin_add_service(callback: CallbackQuery, state: FSMContext):
     if not is_admin(callback.from_user.id): return
     await callback.message.edit_text("Введите название новой услуги:", reply_markup=get_cancel_admin_action())
     await state.set_state(AdminServiceState.adding_service_name)
@@ -69,7 +68,7 @@ async def admin_add_service_desc(message: Message, state: FSMContext):
 @router.message(AdminServiceState.adding_service_price)
 async def admin_add_service_price(message: Message, state: FSMContext):
     if not message.text.isdigit():
-        await message.answer("Пожалуйста, введите целое число.")
+        await message.answer("Пожалуйста, введите целое число\\.")
         return
     await state.update_data(price=int(message.text))
     await message.answer("Введите длительность услуги в минутах:", reply_markup=get_cancel_admin_action())
@@ -78,7 +77,7 @@ async def admin_add_service_price(message: Message, state: FSMContext):
 @router.message(AdminServiceState.adding_service_duration)
 async def admin_add_service_duration(message: Message, state: FSMContext):
     if not message.text.isdigit():
-        await message.answer("Пожалуйста, введите целое число.")
+        await message.answer("Пожалуйста, введите целое число\\.")
         return
 
     data = await state.get_data()
@@ -90,7 +89,7 @@ async def admin_add_service_duration(message: Message, state: FSMContext):
             price=data["price"],
             duration_minutes=int(message.text)
         )
-        await message.answer("Услуга успешно добавлена!", reply_markup=get_admin_main_menu())
+        await message.answer("Услуга успешно добавлена\\!", reply_markup=get_admin_main_menu())
     await state.clear()
 
 @router.callback_query(F.data == "admin_schedule")
@@ -104,12 +103,12 @@ async def admin_schedule(callback: CallbackQuery):
         for s in schedule:
             day_name = days_str[s.day_of_week]
             if s.is_working_day:
-                text += f"✅ {day_name}: {s.start_time} - {s.end_time}\n"
+                text += f"✅ {day_name}: {escape_md(s.start_time)} \\- {escape_md(s.end_time)}\n"
             else:
                 text += f"❌ {day_name}: Выходной\n"
 
         text += "\nВыберите день недели для редактирования:"
-        await callback.message.edit_text(text, reply_markup=get_admin_schedule_days(), parse_mode="MarkdownV2")
+        await callback.message.edit_text(text, reply_markup=get_admin_schedule_days())
 
 @router.callback_query(F.data.startswith("admin_sched_day_"))
 async def admin_sched_day(callback: CallbackQuery, state: FSMContext):
@@ -122,8 +121,7 @@ async def admin_sched_day(callback: CallbackQuery, state: FSMContext):
 
     await callback.message.edit_text(
         f"Редактирование: *{day_name}*\n\nУстановите статус дня:",
-        reply_markup=get_admin_schedule_is_working(),
-        parse_mode="MarkdownV2"
+        reply_markup=get_admin_schedule_is_working()
     )
     await state.set_state(AdminScheduleState.setting_is_working)
 
@@ -136,11 +134,11 @@ async def admin_sched_work(callback: CallbackQuery, state: FSMContext):
         data = await state.get_data()
         async for session in get_db_session():
             await update_schedule(session, data["day_of_week"], False, "00:00", "00:00")
-        await callback.message.edit_text("✅ День установлен как выходной.", reply_markup=get_admin_main_menu())
+        await callback.message.edit_text("✅ День установлен как выходной\\.", reply_markup=get_admin_main_menu())
         await state.clear()
     else:
         await callback.message.edit_text(
-            "Введите часы работы в формате HH:MM-HH:MM (например: 09:00-18:00):",
+            "Введите часы работы в формате HH:MM\\-HH:MM \\(например: 09:00\\-18:00\\):",
             reply_markup=get_cancel_admin_action()
         )
         await state.set_state(AdminScheduleState.setting_hours)
@@ -149,7 +147,7 @@ async def admin_sched_work(callback: CallbackQuery, state: FSMContext):
 async def admin_sched_hours(message: Message, state: FSMContext):
     import re
     if not re.match(r"^\d{2}:\d{2}-\d{2}:\d{2}$", message.text):
-        await message.answer("Неверный формат. Пожалуйста, используйте HH:MM-HH:MM (например, 09:00-18:00).")
+        await message.answer("Неверный формат\\. Пожалуйста, используйте HH:MM\\-HH:MM \\(например, 09:00\\-18:00\\)\\.")
         return
 
     start_time, end_time = message.text.split("-")
@@ -158,7 +156,7 @@ async def admin_sched_hours(message: Message, state: FSMContext):
     async for session in get_db_session():
         await update_schedule(session, data["day_of_week"], True, start_time, end_time)
 
-    await message.answer("✅ График работы обновлен!", reply_markup=get_admin_main_menu())
+    await message.answer("✅ График работы обновлен\\!", reply_markup=get_admin_main_menu())
     await state.clear()
 
 @router.callback_query(F.data == "admin_appointments")
@@ -167,7 +165,7 @@ async def admin_appointments(callback: CallbackQuery):
     async for session in get_db_session():
         appts = await get_all_active_appointments(session)
         if not appts:
-            await callback.message.edit_text("Актуальных записей нет.", reply_markup=get_admin_main_menu())
+            await callback.message.edit_text("Актуальных записей нет\\.", reply_markup=get_admin_main_menu())
             return
 
         text = "🗓 *Актуальные записи:*\n\n"
@@ -176,13 +174,13 @@ async def admin_appointments(callback: CallbackQuery):
         builder = InlineKeyboardBuilder()
 
         for a in appts:
-            date_str = a.appointment_date.strftime("%d.%m %H:%M")
-            text += f"ID: {a.id} | {date_str} - {a.service.name} ({a.user.name})\n"
+            date_str = escape_md(a.appointment_date.strftime("%d.%m %H:%M"))
+            text += f"ID: {a.id} \\| {date_str} \\- {escape_md(a.service.name)} \\({escape_md(a.user.name)}\\)\n"
             builder.row(InlineKeyboardButton(text=f"❌ Отменить запись #{a.id}", callback_data=f"admin_cancel_appt_{a.id}"))
 
         builder.row(InlineKeyboardButton(text="🔙 Назад", callback_data="admin_main"))
 
-        await callback.message.edit_text(text, reply_markup=builder.as_markup(), parse_mode="MarkdownV2")
+        await callback.message.edit_text(text, reply_markup=builder.as_markup())
 
 @router.callback_query(F.data.startswith("admin_cancel_appt_"))
 async def admin_cancel_appt(callback: CallbackQuery):
@@ -202,13 +200,12 @@ async def admin_cancel_appt(callback: CallbackQuery):
             try:
                 await callback.bot.send_message(
                     user_id,
-                    f"⚠️ Ваша запись на услугу *{service_name}* ({date_str}) была отменена администратором.",
-                    parse_mode="MarkdownV2"
+                    f"⚠️ Ваша запись на услугу *{escape_md(service_name)}* \\({escape_md(date_str)}\\) была отменена администратором\\."
                 )
             except Exception:
                 pass
 
-            await callback.message.answer(f"Запись #{appt_id} отменена.")
+            await callback.message.answer(f"Запись \\#{appt_id} отменена\\.")
             await admin_appointments(callback) # Refresh list
 
 @router.callback_query(F.data == "admin_crm")
@@ -218,11 +215,11 @@ async def admin_crm(callback: CallbackQuery):
         users = await get_all_users(session)
         text = "👥 *Список клиентов:*\n\n"
         for u in users:
-            text += f"{u.id}: {u.name} (TG: {u.telegram_id})\n"
+            text += f"{u.id}: {escape_md(u.name)} \\(TG: {u.telegram_id}\\)\n"
 
         from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
         kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="admin_main")]])
-        await callback.message.edit_text(text, reply_markup=kb, parse_mode="MarkdownV2")
+        await callback.message.edit_text(text, reply_markup=kb)
 
 @router.callback_query(F.data == "admin_mass_mail")
 async def admin_mass_mail_start(callback: CallbackQuery, state: FSMContext):
@@ -236,20 +233,20 @@ async def admin_mass_mail_send(message: Message, state: FSMContext):
         users = await get_all_users(session)
         count = 0
         for u in users:
-            if u.telegram_id == config.ADMIN_ID: continue
+            if is_admin(u.telegram_id): continue
             try:
                 await message.bot.send_message(u.telegram_id, message.text)
                 count += 1
             except Exception:
                 pass
 
-        await message.answer(f"✅ Рассылка завершена. Отправлено: {count} сообщений.", reply_markup=get_admin_main_menu())
+        await message.answer(f"✅ Рассылка завершена\\. Отправлено: {count} сообщений\\.", reply_markup=get_admin_main_menu())
     await state.clear()
 
 @router.callback_query(F.data == "admin_cancel_action")
 async def admin_cancel_action(callback: CallbackQuery, state: FSMContext):
     await state.clear()
-    await callback.message.edit_text("Действие отменено.", reply_markup=get_admin_main_menu())
+    await callback.message.edit_text("Действие отменено\\.", reply_markup=get_admin_main_menu())
 
 # Handle admin replying to a forwarded message from a client
 @router.message(F.reply_to_message)
@@ -269,9 +266,8 @@ async def admin_reply_to_client(message: Message):
                 # Send reply to client
                 await message.bot.send_message(
                     client_id,
-                    f"📨 *Ответ от мастера:*\n\n{message.text}",
-                    parse_mode="MarkdownV2"
+                    f"📨 *Ответ от мастера:*\n\n{escape_md(message.text)}"
                 )
-                await message.reply("Ответ успешно отправлен клиенту.")
+                await message.reply("Ответ успешно отправлен клиенту\\.")
         except Exception as e:
-            await message.reply(f"Ошибка при отправке ответа: {e}")
+            await message.reply(f"Ошибка при отправке ответа: {escape_md(str(e))}")

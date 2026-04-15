@@ -1,6 +1,8 @@
 import asyncio
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
 from bot.config import config
 from bot.database.db import init_db
 from bot.utils.logger import logger
@@ -17,7 +19,7 @@ async def main():
     await init_db()
 
     # Initialize Bot and Dispatcher
-    bot = Bot(token=config.BOT_TOKEN)
+    bot = Bot(token=config.BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.MARKDOWN_V2))
     dp = Dispatcher(storage=MemoryStorage())
 
     # Include routers

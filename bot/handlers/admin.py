@@ -6,6 +6,7 @@ from bot.database.crud import add_service, get_active_services, get_all_active_a
 from bot.database.db import get_db_session
 from bot.keyboards.admin_kb import get_admin_main_menu, get_admin_services_menu, get_cancel_admin_action, get_admin_schedule_days, get_admin_schedule_is_working
 from bot.utils.states import AdminServiceState, AdminMailingState, CommunicationState, AdminScheduleState
+from bot.utils.text import escape_md
 from bot.config import config
 
 router = Router()
@@ -109,6 +110,9 @@ async def admin_schedule(callback: CallbackQuery):
                 text += f"❌ {day_name}: Выходной\n"
 
         text += "\nВыберите день недели для редактирования:"
+        text = escape_md(text)
+        text = text.replace("📅 \\*График работы:\\*\n\n", "📅 *График работы:*\n\n") # preserve bolding
+
         await callback.message.edit_text(text, reply_markup=get_admin_schedule_days(), parse_mode="MarkdownV2")
 
 @router.callback_query(F.data.startswith("admin_sched_day_"))
@@ -121,7 +125,7 @@ async def admin_sched_day(callback: CallbackQuery, state: FSMContext):
     day_name = days_str[day_of_week]
 
     await callback.message.edit_text(
-        f"Редактирование: *{day_name}*\n\nУстановите статус дня:",
+        f"Редактирование: *{escape_md(day_name)}*\n\nУстановите статус дня:",
         reply_markup=get_admin_schedule_is_working(),
         parse_mode="MarkdownV2"
     )
@@ -176,12 +180,15 @@ async def admin_appointments(callback: CallbackQuery):
         builder = InlineKeyboardBuilder()
 
         for a in appts:
-            date_str = a.appointment_date.strftime("%d.%m %H:%M")
-            text += f"ID: {a.id} | {date_str} - {a.service.name} ({a.user.name})\n"
+            date_str = escape_md(a.appointment_date.strftime("%d.%m %H:%M"))
+            service_name = escape_md(a.service.name)
+            user_name = escape_md(a.user.name)
+            text += f"ID: {a.id} \\| {date_str} \\- {service_name} \\({user_name}\\)\n"
             builder.row(InlineKeyboardButton(text=f"❌ Отменить запись #{a.id}", callback_data=f"admin_cancel_appt_{a.id}"))
 
         builder.row(InlineKeyboardButton(text="🔙 Назад", callback_data="admin_main"))
 
+        text = text.replace("ID:", escape_md("ID:"))
         await callback.message.edit_text(text, reply_markup=builder.as_markup(), parse_mode="MarkdownV2")
 
 @router.callback_query(F.data.startswith("admin_cancel_appt_"))
@@ -195,14 +202,14 @@ async def admin_cancel_appt(callback: CallbackQuery):
         if target_appt:
             await cancel_appointment(session, appt_id)
             user_id = target_appt.user.telegram_id
-            service_name = target_appt.service.name
-            date_str = target_appt.appointment_date.strftime("%d.%m.%Y %H:%M")
+            service_name = escape_md(target_appt.service.name)
+            date_str = escape_md(target_appt.appointment_date.strftime("%d.%m.%Y %H:%M"))
 
             # Notify user
             try:
                 await callback.bot.send_message(
                     user_id,
-                    f"⚠️ Ваша запись на услугу *{service_name}* ({date_str}) была отменена администратором.",
+                    f"⚠️ Ваша запись на услугу *{service_name}* \\({date_str}\\) была отменена администратором\\.",
                     parse_mode="MarkdownV2"
                 )
             except Exception:
@@ -218,10 +225,12 @@ async def admin_crm(callback: CallbackQuery):
         users = await get_all_users(session)
         text = "👥 *Список клиентов:*\n\n"
         for u in users:
-            text += f"{u.id}: {u.name} (TG: {u.telegram_id})\n"
+            u_name = escape_md(u.name)
+            text += f"{u.id}: {u_name} \\(TG: {u.telegram_id}\\)\n"
 
         from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
         kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="admin_main")]])
+        text = text.replace("ID:", escape_md("ID:"))
         await callback.message.edit_text(text, reply_markup=kb, parse_mode="MarkdownV2")
 
 @router.callback_query(F.data == "admin_mass_mail")
@@ -267,9 +276,10 @@ async def admin_reply_to_client(message: Message):
                 client_id = int(original_text[start_idx:end_idx])
 
                 # Send reply to client
+                msg_text = escape_md(message.text)
                 await message.bot.send_message(
                     client_id,
-                    f"📨 *Ответ от мастера:*\n\n{message.text}",
+                    f"📨 *Ответ от мастера:*\n\n{msg_text}",
                     parse_mode="MarkdownV2"
                 )
                 await message.reply("Ответ успешно отправлен клиенту.")

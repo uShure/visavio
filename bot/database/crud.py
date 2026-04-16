@@ -119,6 +119,7 @@ async def update_ai_context(session: AsyncSession, telegram_id: int, new_message
 
     if context:
         # Keep only the last 15 messages (plus system prompt, which is handled in service)
+        # We must reassign with list() for SQLAlchemy to detect the JSON change
         updated_history = (context.history + new_messages)[-15:]
-        context.history = updated_history
+        context.history = list(updated_history)
         await session.commit()

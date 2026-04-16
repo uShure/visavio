@@ -1,6 +1,8 @@
 import asyncio
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
 from bot.config import config
 from bot.database.db import init_db
 from bot.utils.logger import logger

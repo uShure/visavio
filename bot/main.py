@@ -11,7 +11,7 @@ from bot.handlers.booking import router as booking_router
 from bot.handlers.admin import router as admin_router
 
 async def main():
-    logger.info("Starting bot...")
+    logger.info("Starting bot initialization...")
 
     # Initialize DB
     await init_db()

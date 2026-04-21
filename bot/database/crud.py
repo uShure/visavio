@@ -120,5 +120,15 @@ async def update_ai_context(session: AsyncSession, telegram_id: int, new_message
     if context:
         # Keep only the last 15 messages (plus system prompt, which is handled in service)
         updated_history = (context.history + new_messages)[-15:]
-        context.history = updated_history
+        context.history = list(updated_history)
         await session.commit()
+
+async def mark_reminder_sent(session: AsyncSession, appointment_id: int, reminder_type: str):
+    if reminder_type == "24h":
+        stmt = update(Appointment).where(Appointment.id == appointment_id).values(reminder_24h_sent=True)
+    elif reminder_type == "2h":
+        stmt = update(Appointment).where(Appointment.id == appointment_id).values(reminder_2h_sent=True)
+    else:
+        return
+    await session.execute(stmt)
+    await session.commit()

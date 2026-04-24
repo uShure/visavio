@@ -2,7 +2,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, delete
 from sqlalchemy.orm import selectinload
 from bot.database.models import User, Service, Appointment, AIContext, Schedule
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 async def get_or_create_user(session: AsyncSession, telegram_id: int, name: str, is_admin: bool = False) -> User:
     stmt = select(User).where(User.telegram_id == telegram_id)
@@ -120,5 +120,5 @@ async def update_ai_context(session: AsyncSession, telegram_id: int, new_message
     if context:
         # Keep only the last 15 messages (plus system prompt, which is handled in service)
         updated_history = (context.history + new_messages)[-15:]
-        context.history = updated_history
+        context.history = list(updated_history)
         await session.commit()

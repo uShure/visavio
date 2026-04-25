@@ -80,6 +80,8 @@ async def process_date(callback: CallbackQuery, state: FSMContext):
         )
         await state.set_state(BookingState.choosing_time)
 
+from bot.utils.text import escape_md
+
 @router.callback_query(BookingState.choosing_time, F.data.startswith("time_"))
 async def process_time(callback: CallbackQuery, state: FSMContext):
     time_str = callback.data.split("_")[1]
@@ -91,10 +93,10 @@ async def process_time(callback: CallbackQuery, state: FSMContext):
 
         text = (
             "📋 *Подтверждение записи*\n\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата: {data['date']}\n"
-            f"🕒 Время: {data['time']}\n"
-            f"💵 Стоимость: {service.price}₽\n\n"
+            f"🔹 Услуга: {escape_md(service.name)}\n"
+            f"🗓 Дата: {escape_md(data['date'])}\n"
+            f"🕒 Время: {escape_md(data['time'])}\n"
+            f"💵 Стоимость: {escape_md(str(service.price))}₽\n\n"
             "Все верно?"
         )
 
@@ -120,15 +122,19 @@ async def process_confirm(callback: CallbackQuery, state: FSMContext):
         )
         service = await get_service(session, data["service_id"])
 
-        # Notify admin
-        await callback.bot.send_message(
-            config.ADMIN_ID,
-            f"🔔 *Новая запись!*\n\n"
-            f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата и время: {dt_obj.strftime('%d.%m.%Y %H:%M')}",
-            parse_mode="MarkdownV2"
-        )
+        # Notify admins
+        for admin_id in config.admin_ids_list:
+            try:
+                await callback.bot.send_message(
+                    admin_id,
+                    f"🔔 *Новая запись\\!*\n\n"
+                    f"👤 Клиент: {escape_md(callback.from_user.full_name)} \\(@{escape_md(callback.from_user.username)}\\)\n"
+                    f"🔹 Услуга: {escape_md(service.name)}\n"
+                    f"🗓 Дата и время: {escape_md(dt_obj.strftime('%d.%m.%Y %H:%M'))}",
+                    parse_mode="MarkdownV2"
+                )
+            except Exception:
+                pass
 
         await callback.message.edit_text(
             "✅ Запись успешно оформлена! Ждем вас в назначенное время.",

@@ -5,7 +5,8 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 def generate_calendar(year: int = None, month: int = None) -> InlineKeyboardMarkup:
     """Generate simple inline calendar."""
-    now = datetime.now()
+    from datetime import timezone
+    now = datetime.now(timezone.utc)
     if year is None:
         year = now.year
     if month is None:
@@ -66,7 +67,8 @@ def generate_time_slots(date_str: str, schedule, occupied_intervals: list[tuple[
 
     current = start_time
     slots = []
-    now = datetime.now()
+    from datetime import timezone
+    now = datetime.now(timezone.utc)
     target_date = datetime.strptime(date_str, "%Y-%m-%d").date()
 
     while current < end_time:
@@ -74,9 +76,9 @@ def generate_time_slots(date_str: str, schedule, occupied_intervals: list[tuple[
         time_str = current.strftime("%H:%M")
 
         # Convert current time and slot_end to full datetime objects for easy comparison
-        current_dt = datetime.combine(target_date, current.time())
-        slot_end_dt = datetime.combine(target_date, slot_end.time())
-        end_dt = datetime.combine(target_date, end_time.time())
+        current_dt = datetime.combine(target_date, current.time()).replace(tzinfo=timezone.utc)
+        slot_end_dt = datetime.combine(target_date, slot_end.time()).replace(tzinfo=timezone.utc)
+        end_dt = datetime.combine(target_date, end_time.time()).replace(tzinfo=timezone.utc)
 
         # Ensure the entire slot fits within the working hours
         if slot_end_dt > end_dt:

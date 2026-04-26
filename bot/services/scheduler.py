@@ -10,33 +10,41 @@ scheduler = AsyncIOScheduler()
 
 async def send_reminders(bot: Bot):
     """Sends reminders for 24h and 2h before the appointment."""
+    from datetime import timezone
     async for session in get_db_session():
         try:
             appointments = await get_all_active_appointments(session)
-            now = datetime.now()
+            now = datetime.now(timezone.utc)
 
             for appt in appointments:
                 user_tg_id = appt.user.telegram_id
                 service_name = appt.service.name
+                # Ensure appt_time is timezone-aware to compare with now
                 appt_time = appt.appointment_date
+                if appt_time.tzinfo is None:
+                    appt_time = appt_time.replace(tzinfo=timezone.utc)
 
                 time_diff = appt_time - now
 
+                from bot.utils.text import escape_md
+
                 # Check 24 hours reminder
-                if timedelta(hours=23, minutes=55) <= time_diff <= timedelta(hours=24, minutes=5):
-                    # We need a flag in the database to prevent duplicate sending in real production,
-                    # but for simplicity, we check within a small 10-minute window and run cron every 10 min
-                    msg = f"🔔 Напоминание! Вы записаны на услугу *{service_name}* завтра в {appt_time.strftime('%H:%M')}."
+                if not appt.reminder_24h_sent and timedelta(hours=23) <= time_diff <= timedelta(hours=24):
+                    msg = f"🔔 Напоминание\\! Вы записаны на услугу *{escape_md(service_name)}* завтра в {escape_md(appt_time.strftime('%H:%M'))}\\."
                     try:
                         await bot.send_message(user_tg_id, msg, parse_mode="MarkdownV2")
+                        appt.reminder_24h_sent = True
+                        await session.commit()
                     except Exception as e:
                         logger.error(f"Failed to send 24h reminder to {user_tg_id}: {e}")
 
                 # Check 2 hours reminder
-                elif timedelta(hours=1, minutes=55) <= time_diff <= timedelta(hours=2, minutes=5):
-                    msg = f"⏰ Скоро визит! Ждем Вас на услугу *{service_name}* сегодня в {appt_time.strftime('%H:%M')}."
+                elif not appt.reminder_2h_sent and timedelta(hours=1) <= time_diff <= timedelta(hours=2):
+                    msg = f"⏰ Скоро визит\\! Ждем Вас на услугу *{escape_md(service_name)}* сегодня в {escape_md(appt_time.strftime('%H:%M'))}\\."
                     try:
                         await bot.send_message(user_tg_id, msg, parse_mode="MarkdownV2")
+                        appt.reminder_2h_sent = True
+                        await session.commit()
                     except Exception as e:
                         logger.error(f"Failed to send 2h reminder to {user_tg_id}: {e}")
         except Exception as e:

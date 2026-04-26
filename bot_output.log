@@ -1,0 +1,7 @@
+2026-04-26 22:47:05,156 - INFO - bot.utils.logger - Starting bot...
+2026-04-26 22:47:05,168 - INFO - bot.utils.logger - Initializing database...
+2026-04-26 22:47:05,226 - INFO - bot.utils.logger - Database initialized.
+2026-04-26 22:47:05,299 - INFO - apscheduler.scheduler - Adding job tentatively -- it will be properly scheduled when the scheduler starts
+2026-04-26 22:47:05,299 - INFO - apscheduler.scheduler - Added job "send_reminders" to job store "default"
+2026-04-26 22:47:05,299 - INFO - apscheduler.scheduler - Scheduler started
+2026-04-26 22:47:05,300 - INFO - bot.utils.logger - Scheduler started.

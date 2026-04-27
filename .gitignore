@@ -1,8 +1,5 @@
-.env
-data.db
+*.pyc
 __pycache__/
-*.py[cod]
-*$py.class
-venv/
-env/
-.venv/
+.env
+bot.db
+*.log

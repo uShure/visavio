@@ -1,80 +1,33 @@
-# Telegram Бот для онлайн-записи (Сфера услуг)
+# Telegram Booking Bot
 
-Асинхронный и масштабируемый Telegram-бот для онлайн-записи, разработанный на Python 3.11+ с использованием Aiogram 3.x, SQLAlchemy (PostgreSQL/SQLite) и интеграцией ИИ через OpenRouter.
+A complex, asynchronous Telegram bot for service booking built with Python 3.11+, Aiogram 3.x, SQLAlchemy (asyncio), APScheduler, and OpenRouter API.
 
-## Требования
-
-- Python 3.11+
-
-## Стек технологий
+## Requirements
 
 - Python 3.11+
-- Aiogram 3.x
-- SQLAlchemy 2.0+ (Асинхронная) + aiosqlite
-- APScheduler
-- Pydantic Settings
-- OpenRouter API
+- pip
 
-## Инструкция по установке и запуску
+## Installation
 
-1. **Клонируйте репозиторий и перейдите в папку с проектом:**
-
-2. **Создайте и активируйте виртуальное окружение:**
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # Для Linux/MacOS
-   venv\Scripts\activate  # Для Windows
-   ```
-
-3. **Установите зависимости:**
+1. Clone the repository and navigate to the project root.
+2. Install the required dependencies:
    ```bash
    pip install -r requirements.txt
    ```
-
-4. **Настройте переменные окружения:**
-   Скопируйте файл `.env.example` в `.env`:
+3. Copy the example environment file and configure it:
    ```bash
    cp .env.example .env
    ```
+4. Open `.env` and fill in your actual credentials:
+   - `BOT_TOKEN`: Your Telegram Bot Token from BotFather.
+   - `ADMIN_IDS`: Comma-separated list of admin Telegram IDs.
+   - `OPENROUTER_API_KEY`: Your OpenRouter API Key.
+   - `DB_URL`: SQLite connection string (e.g., `sqlite+aiosqlite:///bot.db`).
+   - `TIMEZONE`: Timezone for APScheduler (e.g., `Europe/Moscow`).
 
-   Отредактируйте файл `.env` и укажите ваши данные:
-   ```env
-   BOT_TOKEN=ваш_токен_от_BotFather
-   ADMIN_ID=ваш_telegram_id
-   OPENROUTER_API_KEY=ваш_api_ключ_openrouter
-   DB_URL=sqlite+aiosqlite:///data.db
-   ```
+## Running the Bot
 
-5. **Запустите бота:**
-   ```bash
-   python -m bot.main
-   ```
-
-## Архитектура и структура
-Проект разделен на логические модули для удобства поддержки и масштабируемости:
-- `bot/main.py`: Точка входа, инициализация бота, БД и планировщика задач.
-- `bot/config.py`: Загрузка конфигурации из `.env`.
-- `bot/database/`: Модели данных SQLAlchemy и CRUD операции.
-- `bot/handlers/`: Обработчики сообщений и callback-ов (client, admin, booking).
-- `bot/keyboards/`: Inline клавиатуры для различных сценариев (client, admin).
-- `bot/services/`: Интеграция со сторонними сервисами (AI, Scheduler).
-- `bot/utils/`: Вспомогательные утилиты, FSM состояния, логгер, генератор календаря.
-
-## Функционал
-
-### Для Клиента
-- Главное меню с навигацией по услугам и записи.
-- Просмотр услуг и цен.
-- Онлайн-запись с выбором свободных дат и времени (основано на графике работы мастера).
-- Просмотр своих записей.
-- Связь с мастером напрямую.
-- Чат с ИИ-помощником для консультации по услугам.
-
-### Для Администратора
-- Панель управления (вызывается командой `/admin`).
-- Управление услугами (добавление новых).
-- Управление графиком работы (выбор рабочих/выходных дней, установка часов работы).
-- Просмотр и отмена актуальных записей.
-- Просмотр списка клиентов (CRM).
-- Массовая рассылка сообщений клиентам.
-- Общение с клиентами от имени бота.
+Start the bot using Python:
+```bash
+python -m bot.main
+```

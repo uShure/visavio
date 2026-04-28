@@ -19,8 +19,23 @@ async def get_or_create_user(session: AsyncSession, telegram_id: int, name: str,
         context = AIContext(user_id=user.id, history=[])
         session.add(context)
         await session.commit()
+    else:
+        # Update is_admin if it changed
+        if user.is_admin != is_admin:
+            user.is_admin = is_admin
+            await session.commit()
 
     return user
+
+async def update_appointment_reminder(session: AsyncSession, appointment_id: int, reminder_type: str):
+    if reminder_type == "24h":
+        stmt = update(Appointment).where(Appointment.id == appointment_id).values(reminder_24h_sent=True)
+    elif reminder_type == "2h":
+        stmt = update(Appointment).where(Appointment.id == appointment_id).values(reminder_2h_sent=True)
+    else:
+        return
+    await session.execute(stmt)
+    await session.commit()
 
 async def get_user_by_telegram_id(session: AsyncSession, telegram_id: int) -> User:
     stmt = select(User).where(User.telegram_id == telegram_id)
@@ -119,6 +134,9 @@ async def update_ai_context(session: AsyncSession, telegram_id: int, new_message
 
     if context:
         # Keep only the last 15 messages (plus system prompt, which is handled in service)
-        updated_history = (context.history + new_messages)[-15:]
+        current_history = list(context.history) if context.history else []
+        updated_history = (current_history + new_messages)[-15:]
+
+        # Trigger SQLAlchemy JSON column update by reassigning a new list
         context.history = updated_history
         await session.commit()

@@ -2,7 +2,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, delete
 from sqlalchemy.orm import selectinload
 from bot.database.models import User, Service, Appointment, AIContext, Schedule
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 async def get_or_create_user(session: AsyncSession, telegram_id: int, name: str, is_admin: bool = False) -> User:
     stmt = select(User).where(User.telegram_id == telegram_id)
@@ -51,6 +51,22 @@ async def get_service(session: AsyncSession, service_id: int) -> Service:
 
 async def create_appointment(session: AsyncSession, telegram_id: int, service_id: int, appointment_date: datetime) -> Appointment:
     user = await get_user_by_telegram_id(session, telegram_id)
+    service = await get_service(session, service_id)
+
+    # Check for overlapping active appointments
+    all_active = await get_all_active_appointments(session)
+    end_time = appointment_date + timedelta(minutes=service.duration_minutes)
+
+    for appt in all_active:
+        appt_date = appt.appointment_date.replace(tzinfo=timezone.utc) if appt.appointment_date.tzinfo is None else appt.appointment_date
+        appt_date_in = appointment_date.replace(tzinfo=timezone.utc) if appointment_date.tzinfo is None else appointment_date
+        end_time_in = end_time.replace(tzinfo=timezone.utc) if end_time.tzinfo is None else end_time
+
+        if appt_date.date() == appt_date_in.date():
+            appt_end = appt_date + timedelta(minutes=appt.service.duration_minutes)
+            if appt_date_in < appt_end and end_time_in > appt_date:
+                raise ValueError("Appointment time overlaps with an existing appointment.")
+
     appointment = Appointment(
         user_id=user.id,
         service_id=service_id,
@@ -120,5 +136,5 @@ async def update_ai_context(session: AsyncSession, telegram_id: int, new_message
     if context:
         # Keep only the last 15 messages (plus system prompt, which is handled in service)
         updated_history = (context.history + new_messages)[-15:]
-        context.history = updated_history
+        context.history = list(updated_history) # Reassign a new list reference for JSON mapping
         await session.commit()

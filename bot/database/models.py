@@ -1,5 +1,6 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Text, JSON
-from sqlalchemy.orm import declarative_base, relationship
+from sqlalchemy import Column, Integer, BigInteger, String, Boolean, DateTime, ForeignKey, Text, JSON
+from sqlalchemy.orm import declarative_base, relationship, Mapped, mapped_column
+from datetime import timezone
 from datetime import datetime
 
 Base = declarative_base()
@@ -8,11 +9,11 @@ class User(Base):
     __tablename__ = 'users'
 
     id = Column(Integer, primary_key=True, index=True)
-    telegram_id = Column(Integer, unique=True, index=True)
+    telegram_id = Column(BigInteger, unique=True, index=True)
     name = Column(String)
     phone = Column(String, nullable=True)
     is_admin = Column(Boolean, default=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     appointments = relationship("Appointment", back_populates="user")
     ai_context = relationship("AIContext", back_populates="user", uselist=False)
@@ -37,7 +38,9 @@ class Appointment(Base):
     service_id = Column(Integer, ForeignKey('services.id'))
     appointment_date = Column(DateTime)
     status = Column(String, default="active") # active, completed, cancelled
-    created_at = Column(DateTime, default=datetime.utcnow)
+    reminder_24h_sent = Column(Boolean, default=False)
+    reminder_2h_sent = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     user = relationship("User", back_populates="appointments")
     service = relationship("Service", back_populates="appointments")
@@ -47,8 +50,8 @@ class AIContext(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey('users.id'), unique=True)
-    history = Column(JSON, default=list) # List of message dicts {"role": "...", "content": "..."}
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    history: Mapped[list] = mapped_column(JSON, default=list) # List of message dicts {"role": "...", "content": "..."}
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
     user = relationship("User", back_populates="ai_context")
 

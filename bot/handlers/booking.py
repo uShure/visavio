@@ -7,7 +7,7 @@ from bot.keyboards.client_kb import get_services_list, get_confirmation_kb, get_
 from bot.utils.states import BookingState
 from bot.utils.calendar import generate_calendar, generate_time_slots
 from bot.config import config
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 router = Router()
 
@@ -109,7 +109,7 @@ async def process_time(callback: CallbackQuery, state: FSMContext):
 async def process_confirm(callback: CallbackQuery, state: FSMContext):
     data = await state.get_data()
     date_str = f"{data['date']} {data['time']}"
-    dt_obj = datetime.strptime(date_str, "%Y-%m-%d %H:%M")
+    dt_obj = datetime.strptime(date_str, "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc)
 
     async for session in get_db_session():
         appt = await create_appointment(
@@ -121,14 +121,24 @@ async def process_confirm(callback: CallbackQuery, state: FSMContext):
         service = await get_service(session, data["service_id"])
 
         # Notify admin
-        await callback.bot.send_message(
-            config.ADMIN_ID,
-            f"🔔 *Новая запись!*\n\n"
-            f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата и время: {dt_obj.strftime('%d.%m.%Y %H:%M')}",
-            parse_mode="MarkdownV2"
-        )
+        from bot.utils.text import escape_md
+        escaped_name = escape_md(callback.from_user.full_name)
+        escaped_username = escape_md(callback.from_user.username) if callback.from_user.username else escape_md("нет юзернейма")
+        escaped_service = escape_md(service.name)
+        escaped_dt = escape_md(dt_obj.strftime('%d.%m.%Y %H:%M'))
+
+        for admin_id in config.admin_ids_list:
+            try:
+                await callback.bot.send_message(
+                    admin_id,
+                    f"🔔 *Новая запись\\!*\n\n"
+                    f"👤 Клиент: {escaped_name} \\(@{escaped_username}\\)\n"
+                    f"🔹 Услуга: {escaped_service}\n"
+                    f"🗓 Дата и время: {escaped_dt}",
+                    parse_mode="MarkdownV2"
+                )
+            except Exception:
+                pass
 
         await callback.message.edit_text(
             "✅ Запись успешно оформлена! Ждем вас в назначенное время.",

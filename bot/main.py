@@ -28,6 +28,14 @@ async def main():
     # Setup scheduler
     setup_scheduler(bot)
 
+    # DB cleanup on shutdown
+    from bot.database.db import engine
+    async def on_shutdown():
+        await engine.dispose()
+        logger.info("Database engine disposed.")
+
+    dp.shutdown.register(on_shutdown)
+
     # Delete webhook and start polling
     await bot.delete_webhook(drop_pending_updates=True)
     await dp.start_polling(bot)

@@ -8,6 +8,7 @@ from bot.keyboards.client_kb import get_main_menu, get_services_list
 from bot.services.ai import get_ai_response
 from bot.utils.states import CommunicationState
 from bot.config import config
+from bot.utils.text import escape_md
 
 router = Router()
 
@@ -51,11 +52,13 @@ async def service_info(callback: CallbackQuery):
     async for session in get_db_session():
         service = await get_service(session, service_id)
         if service:
-            text = f"🔹 *{service.name}*\n\n"
+            safe_name = escape_md(service.name)
+            text = f"🔹 *{safe_name}*\n\n"
             if service.description:
-                text += f"Описание: {service.description}\n"
-            text += f"💵 Цена: {service.price}₽\n"
-            text += f"⏱ Длительность: {service.duration_minutes} мин\n"
+                safe_desc = escape_md(service.description)
+                text += f"Описание: {safe_desc}\n"
+            text += f"💵 Цена: {escape_md(str(service.price))}₽\n"
+            text += f"⏱ Длительность: {escape_md(str(service.duration_minutes))} мин\n"
 
             # Reusing the get_services_list logic by just adding a back button.
             # In a real app we might want a specific keyboard here.
@@ -76,7 +79,10 @@ async def my_appointments(callback: CallbackQuery):
         for a in appts:
             status = "✅ Актуально" if a.status == "active" else "❌ Отменено" if a.status == "cancelled" else "🏁 Завершено"
             date_str = a.appointment_date.strftime("%d.%m.%Y %H:%M")
-            text += f"▫️ {a.service.name} — {date_str} [{status}]\n"
+            safe_name = escape_md(a.service.name)
+            safe_date_str = escape_md(date_str)
+            safe_status = escape_md(status)
+            text += f"▫️ {safe_name} — {safe_date_str} \\[{safe_status}\\]\n"
 
         from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
         from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -100,12 +106,16 @@ async def process_client_cancel_appt(callback: CallbackQuery):
             await cancel_appointment(session, appt_id)
 
             # Notify admin
+            safe_name = escape_md(callback.from_user.full_name)
+            safe_username = escape_md(callback.from_user.username or "без username")
+            safe_svc_name = escape_md(target_appt.service.name)
+            safe_date = escape_md(target_appt.appointment_date.strftime('%d.%m.%Y %H:%M'))
             await callback.bot.send_message(
                 config.ADMIN_ID,
-                f"⚠️ *Отмена записи клиентом!*\n\n"
-                f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-                f"🔹 Услуга: {target_appt.service.name}\n"
-                f"🗓 Дата и время: {target_appt.appointment_date.strftime('%d.%m.%Y %H:%M')}",
+                f"⚠️ *Отмена записи клиентом\\!*\n\n"
+                f"👤 Клиент: {safe_name} \\(@{safe_username}\\)\n"
+                f"🔹 Услуга: {safe_svc_name}\n"
+                f"🗓 Дата и время: {safe_date}",
                 parse_mode="MarkdownV2"
             )
 

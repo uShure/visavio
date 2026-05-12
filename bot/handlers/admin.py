@@ -11,7 +11,7 @@ from bot.config import config
 router = Router()
 
 def is_admin(user_id: int) -> bool:
-    return user_id == config.ADMIN_ID
+    return user_id in config.admin_ids_list
 
 @router.message(Command("admin"))
 async def cmd_admin(message: Message):
@@ -235,8 +235,9 @@ async def admin_mass_mail_send(message: Message, state: FSMContext):
     async for session in get_db_session():
         users = await get_all_users(session)
         count = 0
+        admin_ids = config.admin_ids_list
         for u in users:
-            if u.telegram_id == config.ADMIN_ID: continue
+            if u.telegram_id in admin_ids: continue
             try:
                 await message.bot.send_message(u.telegram_id, message.text)
                 count += 1

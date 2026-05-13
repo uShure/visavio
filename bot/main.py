@@ -10,15 +10,27 @@ from bot.handlers.client import router as client_router
 from bot.handlers.booking import router as booking_router
 from bot.handlers.admin import router as admin_router
 
+from aiogram.client.default import DefaultBotProperties
+from bot.database.db import engine
+
+async def on_startup(dispatcher: Dispatcher, bot: Bot):
+    logger.info("Starting up... Initializing DB.")
+    await init_db()
+
+async def on_shutdown(dispatcher: Dispatcher, bot: Bot):
+    logger.info("Shutting down... Disposing DB engine.")
+    await engine.dispose()
+
 async def main():
     logger.info("Starting bot...")
 
-    # Initialize DB
-    await init_db()
-
     # Initialize Bot and Dispatcher
-    bot = Bot(token=config.BOT_TOKEN)
+    # Use parse_mode=None globally as per memory guidelines
+    bot = Bot(token=config.BOT_TOKEN, default=DefaultBotProperties(parse_mode=None))
     dp = Dispatcher(storage=MemoryStorage())
+
+    dp.startup.register(on_startup)
+    dp.shutdown.register(on_shutdown)
 
     # Include routers
     dp.include_router(admin_router)

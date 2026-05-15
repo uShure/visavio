@@ -7,11 +7,12 @@ from bot.database.db import get_db_session
 from bot.keyboards.admin_kb import get_admin_main_menu, get_admin_services_menu, get_cancel_admin_action, get_admin_schedule_days, get_admin_schedule_is_working
 from bot.utils.states import AdminServiceState, AdminMailingState, CommunicationState, AdminScheduleState
 from bot.config import config
+from bot.utils.text import escape_md
 
 router = Router()
 
 def is_admin(user_id: int) -> bool:
-    return user_id == config.ADMIN_ID
+    return str(user_id) in config.admin_ids_list
 
 @router.message(Command("admin"))
 async def cmd_admin(message: Message):
@@ -104,7 +105,7 @@ async def admin_schedule(callback: CallbackQuery):
         for s in schedule:
             day_name = days_str[s.day_of_week]
             if s.is_working_day:
-                text += f"✅ {day_name}: {s.start_time} - {s.end_time}\n"
+                text += f"✅ {day_name}: {escape_md(s.start_time)} \\- {escape_md(s.end_time)}\n"
             else:
                 text += f"❌ {day_name}: Выходной\n"
 
@@ -202,7 +203,7 @@ async def admin_cancel_appt(callback: CallbackQuery):
             try:
                 await callback.bot.send_message(
                     user_id,
-                    f"⚠️ Ваша запись на услугу *{service_name}* ({date_str}) была отменена администратором.",
+                    f"⚠️ Ваша запись на услугу *{escape_md(service_name)}* ({escape_md(date_str)}) была отменена администратором\\.",
                     parse_mode="MarkdownV2"
                 )
             except Exception:
@@ -269,7 +270,7 @@ async def admin_reply_to_client(message: Message):
                 # Send reply to client
                 await message.bot.send_message(
                     client_id,
-                    f"📨 *Ответ от мастера:*\n\n{message.text}",
+                    f"📨 *Ответ от мастера:*\n\n{escape_md(message.text)}",
                     parse_mode="MarkdownV2"
                 )
                 await message.reply("Ответ успешно отправлен клиенту.")

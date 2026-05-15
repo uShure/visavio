@@ -6,8 +6,9 @@ from bot.database.db import get_db_session
 from bot.keyboards.client_kb import get_services_list, get_confirmation_kb, get_main_menu
 from bot.utils.states import BookingState
 from bot.utils.calendar import generate_calendar, generate_time_slots
+from bot.utils.text import escape_md
 from bot.config import config
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 router = Router()
 
@@ -69,8 +70,21 @@ async def process_date(callback: CallbackQuery, state: FSMContext):
         all_appts = await get_all_active_appointments(session)
         occupied_intervals = []
         for a in all_appts:
-            if a.appointment_date.date() == dt_obj.date():
-                start_dt = a.appointment_date
+            appt_date = a.appointment_date
+            if appt_date.tzinfo is not None:
+                # Compare in local naive for simplicity with the selected naive date or convert dt_obj to UTC
+                pass # We will just compare dates
+
+            # Since appointments might be timezone aware, let's normalize to UTC
+            appt_date_utc = appt_date
+            if appt_date.tzinfo is None:
+                appt_date_utc = appt_date.replace(tzinfo=timezone.utc)
+            else:
+                appt_date_utc = appt_date.astimezone(timezone.utc)
+
+            # We assume dt_obj selected by user is in system's local time, but we just compare day strings
+            if appt_date_utc.strftime("%Y-%m-%d") == date_str:
+                start_dt = appt_date_utc
                 end_dt = start_dt + timedelta(minutes=a.service.duration_minutes)
                 occupied_intervals.append((start_dt, end_dt))
 
@@ -89,12 +103,17 @@ async def process_time(callback: CallbackQuery, state: FSMContext):
     async for session in get_db_session():
         service = await get_service(session, data["service_id"])
 
+        name_esc = escape_md(service.name)
+        date_esc = escape_md(data['date'])
+        time_esc = escape_md(data['time'])
+        price_esc = escape_md(service.price)
+
         text = (
             "📋 *Подтверждение записи*\n\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата: {data['date']}\n"
-            f"🕒 Время: {data['time']}\n"
-            f"💵 Стоимость: {service.price}₽\n\n"
+            f"🔹 Услуга: {name_esc}\n"
+            f"🗓 Дата: {date_esc}\n"
+            f"🕒 Время: {time_esc}\n"
+            f"💵 Стоимость: {price_esc}₽\n\n"
             "Все верно?"
         )
 
@@ -109,26 +128,38 @@ async def process_time(callback: CallbackQuery, state: FSMContext):
 async def process_confirm(callback: CallbackQuery, state: FSMContext):
     data = await state.get_data()
     date_str = f"{data['date']} {data['time']}"
-    dt_obj = datetime.strptime(date_str, "%Y-%m-%d %H:%M")
+    # Parse as naive and then convert to utc
+    dt_obj_naive = datetime.strptime(date_str, "%Y-%m-%d %H:%M")
+    # For MVP we treat the input as UTC directly
+    dt_obj_utc = dt_obj_naive.replace(tzinfo=timezone.utc)
 
     async for session in get_db_session():
         appt = await create_appointment(
             session,
             telegram_id=callback.from_user.id,
             service_id=data["service_id"],
-            appointment_date=dt_obj
+            appointment_date=dt_obj_utc
         )
         service = await get_service(session, data["service_id"])
 
         # Notify admin
-        await callback.bot.send_message(
-            config.ADMIN_ID,
-            f"🔔 *Новая запись!*\n\n"
-            f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата и время: {dt_obj.strftime('%d.%m.%Y %H:%M')}",
-            parse_mode="MarkdownV2"
-        )
+        full_name_esc = escape_md(callback.from_user.full_name)
+        username_esc = escape_md(callback.from_user.username) if callback.from_user.username else ""
+        service_name_esc = escape_md(service.name)
+        date_esc = escape_md(dt_obj_utc.strftime('%d.%m.%Y %H:%M'))
+
+        for admin_id in config.admin_ids_list:
+            try:
+                await callback.bot.send_message(
+                    int(admin_id),
+                    f"🔔 *Новая запись\\!*\n\n"
+                    f"👤 Клиент: {full_name_esc} \\(@{username_esc}\\)\n"
+                    f"🔹 Услуга: {service_name_esc}\n"
+                    f"🗓 Дата и время: {date_esc}",
+                    parse_mode="MarkdownV2"
+                )
+            except Exception:
+                pass
 
         await callback.message.edit_text(
             "✅ Запись успешно оформлена! Ждем вас в назначенное время.",

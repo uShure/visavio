@@ -2,7 +2,7 @@ import asyncio
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
 from bot.config import config
-from bot.database.db import init_db
+from bot.database.db import init_db, dispose_db
 from bot.utils.logger import logger
 from bot.services.scheduler import setup_scheduler
 
@@ -24,6 +24,9 @@ async def main():
     dp.include_router(admin_router)
     dp.include_router(booking_router)
     dp.include_router(client_router)
+
+    # Register shutdown hook
+    dp.shutdown.register(dispose_db)
 
     # Setup scheduler
     setup_scheduler(bot)

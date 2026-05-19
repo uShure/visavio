@@ -11,7 +11,7 @@ from bot.config import config
 router = Router()
 
 def is_admin(user_id: int) -> bool:
-    return user_id == config.ADMIN_ID
+    return user_id in config.admin_ids_list
 
 @router.message(Command("admin"))
 async def cmd_admin(message: Message):
@@ -194,15 +194,16 @@ async def admin_cancel_appt(callback: CallbackQuery):
 
         if target_appt:
             await cancel_appointment(session, appt_id)
+            from bot.utils.text import escape_md
             user_id = target_appt.user.telegram_id
-            service_name = target_appt.service.name
-            date_str = target_appt.appointment_date.strftime("%d.%m.%Y %H:%M")
+            service_name = escape_md(target_appt.service.name)
+            date_str = escape_md(target_appt.appointment_date.strftime("%d.%m.%Y %H:%M"))
 
             # Notify user
             try:
                 await callback.bot.send_message(
                     user_id,
-                    f"⚠️ Ваша запись на услугу *{service_name}* ({date_str}) была отменена администратором.",
+                    f"⚠️ Ваша запись на услугу *{service_name}* \\({date_str}\\) была отменена администратором\\.",
                     parse_mode="MarkdownV2"
                 )
             except Exception:
@@ -236,7 +237,7 @@ async def admin_mass_mail_send(message: Message, state: FSMContext):
         users = await get_all_users(session)
         count = 0
         for u in users:
-            if u.telegram_id == config.ADMIN_ID: continue
+            if u.telegram_id in config.admin_ids_list: continue
             try:
                 await message.bot.send_message(u.telegram_id, message.text)
                 count += 1
@@ -267,9 +268,10 @@ async def admin_reply_to_client(message: Message):
                 client_id = int(original_text[start_idx:end_idx])
 
                 # Send reply to client
+                from bot.utils.text import escape_md
                 await message.bot.send_message(
                     client_id,
-                    f"📨 *Ответ от мастера:*\n\n{message.text}",
+                    f"📨 *Ответ от мастера:*\n\n{escape_md(message.text)}",
                     parse_mode="MarkdownV2"
                 )
                 await message.reply("Ответ успешно отправлен клиенту.")

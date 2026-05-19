@@ -35,3 +35,7 @@ async def init_db():
 async def get_db_session() -> AsyncSession:
     async with AsyncSessionLocal() as session:
         yield session
+
+async def dispose_db():
+    logger.info("Disposing database engine...")
+    await engine.dispose()

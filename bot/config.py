@@ -2,9 +2,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     BOT_TOKEN: str
-    ADMIN_ID: int
+    ADMIN_IDS: str
     OPENROUTER_API_KEY: str
     DB_URL: str = "sqlite+aiosqlite:///data.db"
+
+    @property
+    def admin_ids_list(self) -> list[int]:
+        ids = self.ADMIN_IDS.split(",")
+        return [int(x.strip()) for x in ids if x.strip().lstrip('-').isdigit()]
 
     # Model configuration
     model_config = SettingsConfigDict(

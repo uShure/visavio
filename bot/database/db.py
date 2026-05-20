@@ -1,18 +1,17 @@
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from bot.config import config
-from bot.database.models import Base
+from bot.database.models import Base, Schedule
 from bot.utils.logger import logger
+from sqlalchemy import select
 
 engine = create_async_engine(config.DB_URL, echo=False)
+
 AsyncSessionLocal = async_sessionmaker(
     bind=engine,
     class_=AsyncSession,
     expire_on_commit=False,
     autoflush=False,
 )
-
-from bot.database.models import Schedule
-from sqlalchemy import select
 
 async def init_db():
     async with engine.begin() as conn:

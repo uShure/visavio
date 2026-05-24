@@ -26,7 +26,7 @@ async def init_db():
         for i in range(7):
             stmt = select(Schedule).where(Schedule.day_of_week == i)
             result = await session.execute(stmt)
-            if not result.scalar_one_or_none():
+            if not result.scalars().first():
                 # Make Saturday and Sunday non-working by default
                 is_working = i < 5
                 session.add(Schedule(day_of_week=i, is_working_day=is_working))

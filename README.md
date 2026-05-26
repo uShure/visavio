@@ -40,7 +40,7 @@
    Отредактируйте файл `.env` и укажите ваши данные:
    ```env
    BOT_TOKEN=ваш_токен_от_BotFather
-   ADMIN_ID=ваш_telegram_id
+   ADMIN_IDS=ваш_telegram_id,второй_id
    OPENROUTER_API_KEY=ваш_api_ключ_openrouter
    DB_URL=sqlite+aiosqlite:///data.db
    ```

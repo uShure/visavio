@@ -8,13 +8,14 @@ from bot.keyboards.client_kb import get_main_menu, get_services_list
 from bot.services.ai import get_ai_response
 from bot.utils.states import CommunicationState
 from bot.config import config
+from bot.utils.text import escape_md
 
 router = Router()
 
 @router.message(CommandStart())
 async def cmd_start(message: Message):
     async for session in get_db_session():
-        is_admin = message.from_user.id == config.ADMIN_ID
+        is_admin = message.from_user.id in config.admin_ids_list
         await get_or_create_user(session, message.from_user.id, message.from_user.full_name, is_admin)
 
     await message.answer(
@@ -51,7 +52,7 @@ async def service_info(callback: CallbackQuery):
     async for session in get_db_session():
         service = await get_service(session, service_id)
         if service:
-            text = f"🔹 *{service.name}*\n\n"
+            text = f"🔹 *{escape_md(service.name)}*\n\n"
             if service.description:
                 text += f"Описание: {service.description}\n"
             text += f"💵 Цена: {service.price}₽\n"
@@ -99,15 +100,19 @@ async def process_client_cancel_appt(callback: CallbackQuery):
         if target_appt and target_appt.status == "active":
             await cancel_appointment(session, appt_id)
 
-            # Notify admin
-            await callback.bot.send_message(
-                config.ADMIN_ID,
-                f"⚠️ *Отмена записи клиентом!*\n\n"
-                f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-                f"🔹 Услуга: {target_appt.service.name}\n"
-                f"🗓 Дата и время: {target_appt.appointment_date.strftime('%d.%m.%Y %H:%M')}",
-                parse_mode="MarkdownV2"
-            )
+            # Notify admins
+            for admin_id in config.admin_ids_list:
+                try:
+                    await callback.bot.send_message(
+                        admin_id,
+                        f"⚠️ *Отмена записи клиентом!*\n\n"
+                        f"👤 Клиент: {escape_md(callback.from_user.full_name)} (@{escape_md(callback.from_user.username)})\n"
+                        f"🔹 Услуга: {escape_md(target_appt.service.name)}\n"
+                        f"🗓 Дата и время: {escape_md(target_appt.appointment_date.strftime('%d.%m.%Y %H:%M'))}",
+                        parse_mode="MarkdownV2"
+                    )
+                except Exception:
+                    pass
 
             await callback.answer("Запись отменена", show_alert=True)
             await my_appointments(callback)
@@ -124,12 +129,16 @@ async def contact_master(callback: CallbackQuery, state: FSMContext):
 
 @router.message(CommunicationState.writing_to_master)
 async def process_master_message(message: Message, state: FSMContext):
-    # Forward to admin
-    await message.bot.send_message(
-        config.ADMIN_ID,
-        f"📩 Новое сообщение от клиента {message.from_user.full_name} (@{message.from_user.username}) [ID: {message.from_user.id}]:\n\n{message.text}\n\n"
-        f"Чтобы ответить, сделайте Reply (ответить) на это сообщение.",
-    )
+    # Forward to admins
+    for admin_id in config.admin_ids_list:
+        try:
+            await message.bot.send_message(
+                admin_id,
+                f"📩 Новое сообщение от клиента {escape_md(message.from_user.full_name)} (@{escape_md(message.from_user.username)}) [ID: {message.from_user.id}]:\n\n{escape_md(message.text)}\n\n"
+                f"Чтобы ответить, сделайте Reply (ответить) на это сообщение.",
+            )
+        except Exception:
+            pass
     await message.answer("Ваше сообщение передано мастеру! Мы ответим вам в ближайшее время.", reply_markup=get_main_menu())
     await state.clear()
 
@@ -165,4 +174,4 @@ async def process_ai_chat(message: Message, state: FSMContext):
         ]
         await update_ai_context(session, message.from_user.id, new_messages)
 
-        await message.answer(response)
+        await message.answer(response, parse_mode=None)

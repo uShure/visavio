@@ -1,7 +1,8 @@
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from bot.config import config
-from bot.database.models import Base
+from bot.database.models import Base, Schedule
 from bot.utils.logger import logger
+from sqlalchemy import select
 
 engine = create_async_engine(config.DB_URL, echo=False)
 AsyncSessionLocal = async_sessionmaker(
@@ -10,9 +11,6 @@ AsyncSessionLocal = async_sessionmaker(
     expire_on_commit=False,
     autoflush=False,
 )
-
-from bot.database.models import Schedule
-from sqlalchemy import select
 
 async def init_db():
     async with engine.begin() as conn:
@@ -26,7 +24,7 @@ async def init_db():
         for i in range(7):
             stmt = select(Schedule).where(Schedule.day_of_week == i)
             result = await session.execute(stmt)
-            if not result.scalar_one_or_none():
+            if not result.scalars().first():
                 # Make Saturday and Sunday non-working by default
                 is_working = i < 5
                 session.add(Schedule(day_of_week=i, is_working_day=is_working))

@@ -30,6 +30,14 @@ async def main():
 
     # Delete webhook and start polling
     await bot.delete_webhook(drop_pending_updates=True)
+
+    # Register shutdown hook for DB cleanup
+    from bot.database.db import engine
+    async def on_shutdown():
+        logger.info("Disposing DB engine...")
+        await engine.dispose()
+    dp.shutdown.register(on_shutdown)
+
     await dp.start_polling(bot)
 
 if __name__ == "__main__":

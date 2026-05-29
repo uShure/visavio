@@ -1,36 +1,50 @@
 import asyncio
+import logging
 from aiogram import Bot, Dispatcher
-from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.client.default import DefaultBotProperties
 from bot.config import config
-from bot.database.db import init_db
-from bot.utils.logger import logger
-from bot.services.scheduler import setup_scheduler
+from bot.database.engine import init_models, close_db
 
-from bot.handlers.client import router as client_router
-from bot.handlers.booking import router as booking_router
-from bot.handlers.admin import router as admin_router
+# Initialize logger
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
+
+async def on_startup(bot: Bot):
+    """Actions to perform on bot startup."""
+    logger.info("Starting up bot...")
+    await init_models()
+    logger.info("Database initialized.")
+
+async def on_shutdown(bot: Bot):
+    """Actions to perform on bot shutdown."""
+    logger.info("Shutting down bot...")
+    await close_db()
+    logger.info("Database connections closed.")
 
 async def main():
-    logger.info("Starting bot...")
+    """Main application entry point."""
+    bot = Bot(
+        token=config.bot_token.get_secret_value(),
+        # Avoid ParseMode.MARKDOWN_V2 globally as per memory guidelines.
+        default=DefaultBotProperties(parse_mode=None)
+    )
 
-    # Initialize DB
-    await init_db()
+    dp = Dispatcher()
 
-    # Initialize Bot and Dispatcher
-    bot = Bot(token=config.BOT_TOKEN)
-    dp = Dispatcher(storage=MemoryStorage())
+    # Register lifecycle hooks
+    dp.startup.register(on_startup)
+    dp.shutdown.register(on_shutdown)
 
-    # Include routers
-    dp.include_router(admin_router)
-    dp.include_router(booking_router)
-    dp.include_router(client_router)
+    # Note: Routers for handlers will be included here later
 
-    # Setup scheduler
-    setup_scheduler(bot)
-
-    # Delete webhook and start polling
-    await bot.delete_webhook(drop_pending_updates=True)
-    await dp.start_polling(bot)
+    try:
+        await bot.delete_webhook(drop_pending_updates=True)
+        await dp.start_polling(bot)
+    finally:
+        await bot.session.close()
 
 if __name__ == "__main__":
     try:

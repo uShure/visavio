@@ -120,15 +120,20 @@ async def process_confirm(callback: CallbackQuery, state: FSMContext):
         )
         service = await get_service(session, data["service_id"])
 
-        # Notify admin
-        await callback.bot.send_message(
-            config.ADMIN_ID,
-            f"🔔 *Новая запись!*\n\n"
-            f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата и время: {dt_obj.strftime('%d.%m.%Y %H:%M')}",
-            parse_mode="MarkdownV2"
-        )
+        # Notify admins
+        from bot.utils.text import escape_md
+        for admin_id in config.admin_ids_list:
+            try:
+                await callback.bot.send_message(
+                    admin_id,
+                    f"🔔 *Новая запись\\!*\n\n"
+                    f"👤 Клиент: {escape_md(callback.from_user.full_name)} \\(@{escape_md(callback.from_user.username)}\\)\n"
+                    f"🔹 Услуга: {escape_md(service.name)}\n"
+                    f"🗓 Дата и время: {escape_md(dt_obj.strftime('%d.%m.%Y %H:%M'))}",
+                    parse_mode="MarkdownV2"
+                )
+            except Exception:
+                pass
 
         await callback.message.edit_text(
             "✅ Запись успешно оформлена! Ждем вас в назначенное время.",

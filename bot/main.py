@@ -30,7 +30,12 @@ async def main():
 
     # Delete webhook and start polling
     await bot.delete_webhook(drop_pending_updates=True)
-    await dp.start_polling(bot)
+    try:
+        await dp.start_polling(bot)
+    finally:
+        from bot.database.db import engine
+        await engine.dispose()
+        await bot.session.close()
 
 if __name__ == "__main__":
     try:

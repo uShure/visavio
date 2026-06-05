@@ -6,12 +6,14 @@ from bot.database.crud import add_service, get_active_services, get_all_active_a
 from bot.database.db import get_db_session
 from bot.keyboards.admin_kb import get_admin_main_menu, get_admin_services_menu, get_cancel_admin_action, get_admin_schedule_days, get_admin_schedule_is_working
 from bot.utils.states import AdminServiceState, AdminMailingState, CommunicationState, AdminScheduleState
+from bot.utils.logger import logger
+from bot.utils.text import escape_md
 from bot.config import config
 
 router = Router()
 
 def is_admin(user_id: int) -> bool:
-    return user_id == config.ADMIN_ID
+    return user_id in config.admin_ids_list
 
 @router.message(Command("admin"))
 async def cmd_admin(message: Message):
@@ -200,13 +202,15 @@ async def admin_cancel_appt(callback: CallbackQuery):
 
             # Notify user
             try:
+                service_name_esc = escape_md(service_name)
+                date_str_esc = escape_md(date_str)
                 await callback.bot.send_message(
                     user_id,
-                    f"⚠️ Ваша запись на услугу *{service_name}* ({date_str}) была отменена администратором.",
+                    f"⚠️ Ваша запись на услугу *{service_name_esc}* \\({date_str_esc}\\) была отменена администратором\\.",
                     parse_mode="MarkdownV2"
                 )
-            except Exception:
-                pass
+            except Exception as e:
+                logger.error(f"Failed to send cancellation notification to user {user_id}: {e}")
 
             await callback.message.answer(f"Запись #{appt_id} отменена.")
             await admin_appointments(callback) # Refresh list
@@ -236,12 +240,12 @@ async def admin_mass_mail_send(message: Message, state: FSMContext):
         users = await get_all_users(session)
         count = 0
         for u in users:
-            if u.telegram_id == config.ADMIN_ID: continue
+            if u.telegram_id in config.admin_ids_list: continue
             try:
                 await message.bot.send_message(u.telegram_id, message.text)
                 count += 1
-            except Exception:
-                pass
+            except Exception as e:
+                logger.error(f"Failed to send mass mail to user {u.telegram_id}: {e}")
 
         await message.answer(f"✅ Рассылка завершена. Отправлено: {count} сообщений.", reply_markup=get_admin_main_menu())
     await state.clear()
@@ -267,11 +271,13 @@ async def admin_reply_to_client(message: Message):
                 client_id = int(original_text[start_idx:end_idx])
 
                 # Send reply to client
+                text_esc = escape_md(message.text)
                 await message.bot.send_message(
                     client_id,
-                    f"📨 *Ответ от мастера:*\n\n{message.text}",
+                    f"📨 *Ответ от мастера:*\n\n{text_esc}",
                     parse_mode="MarkdownV2"
                 )
                 await message.reply("Ответ успешно отправлен клиенту.")
         except Exception as e:
+            logger.error(f"Error sending reply to client: {e}")
             await message.reply(f"Ошибка при отправке ответа: {e}")

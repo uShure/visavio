@@ -6,8 +6,10 @@ from bot.database.db import get_db_session
 from bot.keyboards.client_kb import get_services_list, get_confirmation_kb, get_main_menu
 from bot.utils.states import BookingState
 from bot.utils.calendar import generate_calendar, generate_time_slots
+from bot.utils.logger import logger
+from bot.utils.text import escape_md
 from bot.config import config
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 router = Router()
 
@@ -109,7 +111,8 @@ async def process_time(callback: CallbackQuery, state: FSMContext):
 async def process_confirm(callback: CallbackQuery, state: FSMContext):
     data = await state.get_data()
     date_str = f"{data['date']} {data['time']}"
-    dt_obj = datetime.strptime(date_str, "%Y-%m-%d %H:%M")
+    # Make datetimes timezone-aware
+    dt_obj = datetime.strptime(date_str, "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc)
 
     async for session in get_db_session():
         appt = await create_appointment(
@@ -120,15 +123,27 @@ async def process_confirm(callback: CallbackQuery, state: FSMContext):
         )
         service = await get_service(session, data["service_id"])
 
-        # Notify admin
-        await callback.bot.send_message(
-            config.ADMIN_ID,
-            f"🔔 *Новая запись!*\n\n"
-            f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата и время: {dt_obj.strftime('%d.%m.%Y %H:%M')}",
-            parse_mode="MarkdownV2"
+        # Notify admins
+        full_name_esc = escape_md(callback.from_user.full_name)
+        username_esc = escape_md(callback.from_user.username or "Неизвестно")
+        service_name_esc = escape_md(service.name)
+        date_str_esc = escape_md(dt_obj.strftime('%d.%m.%Y %H:%M'))
+
+        msg_text = (
+            f"🔔 *Новая запись\\!*\n\n"
+            f"👤 Клиент: {full_name_esc} \\(@{username_esc}\\)\n"
+            f"🔹 Услуга: {service_name_esc}\n"
+            f"🗓 Дата и время: {date_str_esc}"
         )
+        for admin_id in config.admin_ids_list:
+            try:
+                await callback.bot.send_message(
+                    admin_id,
+                    msg_text,
+                    parse_mode="MarkdownV2"
+                )
+            except Exception as e:
+                logger.error(f"Failed to send booking notification to admin {admin_id}: {e}")
 
         await callback.message.edit_text(
             "✅ Запись успешно оформлена! Ждем вас в назначенное время.",

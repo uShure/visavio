@@ -30,7 +30,7 @@ async def get_user_by_telegram_id(session: AsyncSession, telegram_id: int) -> Us
 async def get_all_users(session: AsyncSession) -> list[User]:
     stmt = select(User)
     result = await session.execute(stmt)
-    return result.scalars().all()
+    return list(result.scalars().all())
 
 async def get_active_services(session: AsyncSession) -> list[Service]:
     stmt = select(Service).where(Service.is_active == True)
@@ -119,6 +119,8 @@ async def update_ai_context(session: AsyncSession, telegram_id: int, new_message
 
     if context:
         # Keep only the last 15 messages (plus system prompt, which is handled in service)
-        updated_history = (context.history + new_messages)[-15:]
+        # Using Mapped[list] with MutableList.as_mutable(JSON) tracks in-place changes,
+        # but reassigning a new list is perfectly safe too.
+        updated_history = list(context.history + new_messages)[-15:]
         context.history = updated_history
         await session.commit()

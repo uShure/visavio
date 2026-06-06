@@ -1,6 +1,6 @@
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from aiogram import Bot
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from bot.database.db import get_db_session
 from bot.database.crud import get_all_active_appointments
 from bot.utils.logger import logger
@@ -13,7 +13,7 @@ async def send_reminders(bot: Bot):
     async for session in get_db_session():
         try:
             appointments = await get_all_active_appointments(session)
-            now = datetime.now()
+            now = datetime.now(timezone.utc)
 
             for appt in appointments:
                 user_tg_id = appt.user.telegram_id

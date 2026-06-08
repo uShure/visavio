@@ -30,7 +30,7 @@ async def get_user_by_telegram_id(session: AsyncSession, telegram_id: int) -> Us
 async def get_all_users(session: AsyncSession) -> list[User]:
     stmt = select(User)
     result = await session.execute(stmt)
-    return result.scalars().all()
+    return list(result.scalars().all())
 
 async def get_active_services(session: AsyncSession) -> list[Service]:
     stmt = select(Service).where(Service.is_active == True)
@@ -55,7 +55,9 @@ async def create_appointment(session: AsyncSession, telegram_id: int, service_id
         user_id=user.id,
         service_id=service_id,
         appointment_date=appointment_date,
-        status="active"
+        status="active",
+        reminder_24h_sent=False,
+        reminder_2h_sent=False
     )
     session.add(appointment)
     await session.commit()

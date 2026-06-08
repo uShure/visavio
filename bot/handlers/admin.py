@@ -10,8 +10,11 @@ from bot.config import config
 
 router = Router()
 
+from bot.utils.text import escape_md
+from bot.utils.logger import logger
+
 def is_admin(user_id: int) -> bool:
-    return user_id == config.ADMIN_ID
+    return user_id in config.admin_ids_list
 
 @router.message(Command("admin"))
 async def cmd_admin(message: Message):
@@ -176,8 +179,10 @@ async def admin_appointments(callback: CallbackQuery):
         builder = InlineKeyboardBuilder()
 
         for a in appts:
-            date_str = a.appointment_date.strftime("%d.%m %H:%M")
-            text += f"ID: {a.id} | {date_str} - {a.service.name} ({a.user.name})\n"
+            date_str = escape_md(a.appointment_date.strftime("%d.%m %H:%M"))
+            svc_name = escape_md(a.service.name)
+            usr_name = escape_md(a.user.name)
+            text += f"ID: {a.id} \\| {date_str} \\- {svc_name} \\({usr_name}\\)\n"
             builder.row(InlineKeyboardButton(text=f"❌ Отменить запись #{a.id}", callback_data=f"admin_cancel_appt_{a.id}"))
 
         builder.row(InlineKeyboardButton(text="🔙 Назад", callback_data="admin_main"))
@@ -199,14 +204,17 @@ async def admin_cancel_appt(callback: CallbackQuery):
             date_str = target_appt.appointment_date.strftime("%d.%m.%Y %H:%M")
 
             # Notify user
+            service_name = escape_md(target_appt.service.name)
+            date_str = escape_md(target_appt.appointment_date.strftime("%d.%m.%Y %H:%M"))
+            # Notify user
             try:
                 await callback.bot.send_message(
                     user_id,
-                    f"⚠️ Ваша запись на услугу *{service_name}* ({date_str}) была отменена администратором.",
+                    f"⚠️ Ваша запись на услугу *{service_name}* \\({date_str}\\) была отменена администратором\\.",
                     parse_mode="MarkdownV2"
                 )
-            except Exception:
-                pass
+            except Exception as e:
+                logger.error(f"Failed to notify user {user_id} about cancelled appointment: {e}")
 
             await callback.message.answer(f"Запись #{appt_id} отменена.")
             await admin_appointments(callback) # Refresh list
@@ -218,7 +226,8 @@ async def admin_crm(callback: CallbackQuery):
         users = await get_all_users(session)
         text = "👥 *Список клиентов:*\n\n"
         for u in users:
-            text += f"{u.id}: {u.name} (TG: {u.telegram_id})\n"
+            u_name = escape_md(u.name)
+            text += f"{u.id}: {u_name} \\(TG: {u.telegram_id}\\)\n"
 
         from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
         kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="admin_main")]])
@@ -236,12 +245,12 @@ async def admin_mass_mail_send(message: Message, state: FSMContext):
         users = await get_all_users(session)
         count = 0
         for u in users:
-            if u.telegram_id == config.ADMIN_ID: continue
+            if u.telegram_id in config.admin_ids_list: continue
             try:
                 await message.bot.send_message(u.telegram_id, message.text)
                 count += 1
-            except Exception:
-                pass
+            except Exception as e:
+                logger.error(f"Failed to send mass mail to {u.telegram_id}: {e}")
 
         await message.answer(f"✅ Рассылка завершена. Отправлено: {count} сообщений.", reply_markup=get_admin_main_menu())
     await state.clear()
@@ -266,12 +275,14 @@ async def admin_reply_to_client(message: Message):
             if start_idx > 4 and end_idx > start_idx:
                 client_id = int(original_text[start_idx:end_idx])
 
+                reply_text = escape_md(message.text)
                 # Send reply to client
                 await message.bot.send_message(
                     client_id,
-                    f"📨 *Ответ от мастера:*\n\n{message.text}",
+                    f"📨 *Ответ от мастера:*\n\n{reply_text}",
                     parse_mode="MarkdownV2"
                 )
                 await message.reply("Ответ успешно отправлен клиенту.")
         except Exception as e:
+            logger.error(f"Error sending reply to client {client_id}: {e}")
             await message.reply(f"Ошибка при отправке ответа: {e}")

@@ -30,7 +30,7 @@ async def get_user_by_telegram_id(session: AsyncSession, telegram_id: int) -> Us
 async def get_all_users(session: AsyncSession) -> list[User]:
     stmt = select(User)
     result = await session.execute(stmt)
-    return result.scalars().all()
+    return list(result.scalars().all())
 
 async def get_active_services(session: AsyncSession) -> list[Service]:
     stmt = select(Service).where(Service.is_active == True)
@@ -48,6 +48,21 @@ async def get_service(session: AsyncSession, service_id: int) -> Service:
     stmt = select(Service).where(Service.id == service_id)
     result = await session.execute(stmt)
     return result.scalar_one_or_none()
+
+async def update_service(session: AsyncSession, service_id: int, name: str, description: str, price: int, duration_minutes: int):
+    stmt = update(Service).where(Service.id == service_id).values(
+        name=name,
+        description=description,
+        price=price,
+        duration_minutes=duration_minutes
+    )
+    await session.execute(stmt)
+    await session.commit()
+
+async def deactivate_service(session: AsyncSession, service_id: int):
+    stmt = update(Service).where(Service.id == service_id).values(is_active=False)
+    await session.execute(stmt)
+    await session.commit()
 
 async def create_appointment(session: AsyncSession, telegram_id: int, service_id: int, appointment_date: datetime) -> Appointment:
     user = await get_user_by_telegram_id(session, telegram_id)
@@ -70,10 +85,25 @@ async def get_user_appointments(session: AsyncSession, telegram_id: int) -> list
     result = await session.execute(stmt)
     return list(result.scalars().all())
 
+async def get_appointments_by_user_id(session: AsyncSession, user_id: int) -> list[Appointment]:
+    stmt = select(Appointment).where(Appointment.user_id == user_id).options(selectinload(Appointment.service))
+    result = await session.execute(stmt)
+    return list(result.scalars().all())
+
 async def get_all_active_appointments(session: AsyncSession) -> list[Appointment]:
     stmt = select(Appointment).where(Appointment.status == "active").options(selectinload(Appointment.service), selectinload(Appointment.user))
     result = await session.execute(stmt)
     return list(result.scalars().all())
+
+async def mark_reminder_sent(session: AsyncSession, appointment_id: int, reminder_type: str):
+    if reminder_type == "24h":
+        stmt = update(Appointment).where(Appointment.id == appointment_id).values(reminder_24h_sent=True)
+    elif reminder_type == "2h":
+        stmt = update(Appointment).where(Appointment.id == appointment_id).values(reminder_2h_sent=True)
+    else:
+        return
+    await session.execute(stmt)
+    await session.commit()
 
 async def cancel_appointment(session: AsyncSession, appointment_id: int) -> bool:
     stmt = update(Appointment).where(Appointment.id == appointment_id).values(status="cancelled")

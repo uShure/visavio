@@ -2,7 +2,7 @@ import asyncio
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
 from bot.config import config
-from bot.database.db import init_db
+from bot.database.db import init_db, engine
 from bot.utils.logger import logger
 from bot.services.scheduler import setup_scheduler
 
@@ -27,6 +27,9 @@ async def main():
 
     # Setup scheduler
     setup_scheduler(bot)
+
+    # Register shutdown hook
+    dp.shutdown.register(engine.dispose)
 
     # Delete webhook and start polling
     await bot.delete_webhook(drop_pending_updates=True)

@@ -1,16 +1,16 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
-    BOT_TOKEN: str
-    ADMIN_ID: int
-    OPENROUTER_API_KEY: str
-    DB_URL: str = "sqlite+aiosqlite:///data.db"
+    bot_token: str
+    admin_ids: str
+    database_url: str = "sqlite+aiosqlite:///data.db"
+    openrouter_api_key: str
 
-    # Model configuration
-    model_config = SettingsConfigDict(
-        env_file=".env",
-        env_file_encoding="utf-8",
-        extra="ignore"
-    )
+    model_config = SettingsConfigDict(env_file='.env', env_file_encoding='utf-8', extra='ignore')
+
+    @property
+    def admin_ids_list(self) -> list[int]:
+        ids = self.admin_ids.split(',')
+        return [int(id_str.strip()) for id_str in ids if id_str.strip().lstrip('-').isdigit()]
 
 config = Settings()

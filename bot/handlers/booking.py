@@ -69,8 +69,8 @@ async def process_date(callback: CallbackQuery, state: FSMContext):
         all_appts = await get_all_active_appointments(session)
         occupied_intervals = []
         for a in all_appts:
-            if a.appointment_date.date() == dt_obj.date():
-                start_dt = a.appointment_date
+            if a.appointment_datetime.date() == dt_obj.date():
+                start_dt = a.appointment_datetime
                 end_dt = start_dt + timedelta(minutes=a.service.duration_minutes)
                 occupied_intervals.append((start_dt, end_dt))
 
@@ -116,19 +116,20 @@ async def process_confirm(callback: CallbackQuery, state: FSMContext):
             session,
             telegram_id=callback.from_user.id,
             service_id=data["service_id"],
-            appointment_date=dt_obj
+            appointment_datetime=dt_obj
         )
         service = await get_service(session, data["service_id"])
 
         # Notify admin
-        await callback.bot.send_message(
-            config.ADMIN_ID,
-            f"🔔 *Новая запись!*\n\n"
-            f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата и время: {dt_obj.strftime('%d.%m.%Y %H:%M')}",
-            parse_mode="MarkdownV2"
-        )
+        for admin_id in config.admin_ids_list:
+            await callback.bot.send_message(
+                admin_id,
+                f"🔔 *Новая запись!*\n\n"
+                f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
+                f"🔹 Услуга: {service.name}\n"
+                f"🗓 Дата и время: {dt_obj.strftime('%d.%m.%Y %H:%M')}",
+                parse_mode="MarkdownV2"
+            )
 
         await callback.message.edit_text(
             "✅ Запись успешно оформлена! Ждем вас в назначенное время.",

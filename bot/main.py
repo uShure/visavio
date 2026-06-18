@@ -2,13 +2,17 @@ import asyncio
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
 from bot.config import config
-from bot.database.db import init_db
+from bot.database.db import init_db, engine
 from bot.utils.logger import logger
 from bot.services.scheduler import setup_scheduler
 
 from bot.handlers.client import router as client_router
 from bot.handlers.booking import router as booking_router
 from bot.handlers.admin import router as admin_router
+
+async def on_shutdown():
+    logger.info("Disposing database engine...")
+    await engine.dispose()
 
 async def main():
     logger.info("Starting bot...")
@@ -27,6 +31,9 @@ async def main():
 
     # Setup scheduler
     setup_scheduler(bot)
+
+    # Register shutdown event
+    dp.shutdown.register(on_shutdown)
 
     # Delete webhook and start polling
     await bot.delete_webhook(drop_pending_updates=True)

@@ -1,62 +1,42 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Text, JSON
-from sqlalchemy.orm import declarative_base, relationship
-from datetime import datetime
-
-Base = declarative_base()
+import datetime
+from sqlalchemy import BigInteger, Integer, String, Text, DateTime, Float, ForeignKey, JSON
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.ext.mutable import MutableList
+from bot.database.db import Base
 
 class User(Base):
-    __tablename__ = 'users'
+    __tablename__ = "users"
 
-    id = Column(Integer, primary_key=True, index=True)
-    telegram_id = Column(Integer, unique=True, index=True)
-    name = Column(String)
-    phone = Column(String, nullable=True)
-    is_admin = Column(Boolean, default=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
-
-    appointments = relationship("Appointment", back_populates="user")
-    ai_context = relationship("AIContext", back_populates="user", uselist=False)
+    telegram_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    name: Mapped[str | None] = mapped_column(String, nullable=True)
+    phone: Mapped[str | None] = mapped_column(String, nullable=True)
+    status: Mapped[str] = mapped_column(String, default="client")  # "client" or "admin"
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc))
 
 class Service(Base):
-    __tablename__ = 'services'
+    __tablename__ = "services"
 
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String)
-    description = Column(Text, nullable=True)
-    price = Column(Integer)
-    duration_minutes = Column(Integer, default=60)
-    is_active = Column(Boolean, default=True)
-
-    appointments = relationship("Appointment", back_populates="service")
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    price: Mapped[float] = mapped_column(Float)
+    duration: Mapped[int] = mapped_column(Integer) # Duration in minutes
+    is_active: Mapped[bool] = mapped_column(default=True)
 
 class Appointment(Base):
-    __tablename__ = 'appointments'
+    __tablename__ = "appointments"
 
-    id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey('users.id'))
-    service_id = Column(Integer, ForeignKey('services.id'))
-    appointment_date = Column(DateTime)
-    status = Column(String, default="active") # active, completed, cancelled
-    created_at = Column(DateTime, default=datetime.utcnow)
-
-    user = relationship("User", back_populates="appointments")
-    service = relationship("Service", back_populates="appointments")
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.telegram_id"))
+    service_id: Mapped[int] = mapped_column(Integer, ForeignKey("services.id"))
+    appointment_datetime: Mapped[datetime.datetime] = mapped_column(DateTime)
+    status: Mapped[str] = mapped_column(String, default="actual") # "actual", "completed", "cancelled"
+    reminder_24h_sent: Mapped[bool] = mapped_column(default=False)
+    reminder_2h_sent: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc))
 
 class AIContext(Base):
-    __tablename__ = 'ai_context'
+    __tablename__ = "ai_context"
 
-    id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey('users.id'), unique=True)
-    history = Column(JSON, default=list) # List of message dicts {"role": "...", "content": "..."}
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-
-    user = relationship("User", back_populates="ai_context")
-
-class Schedule(Base):
-    __tablename__ = 'schedule'
-
-    id = Column(Integer, primary_key=True, index=True)
-    day_of_week = Column(Integer, unique=True) # 0 = Monday, 6 = Sunday
-    is_working_day = Column(Boolean, default=True)
-    start_time = Column(String, default="09:00")
-    end_time = Column(String, default="18:00")
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.telegram_id"), primary_key=True)
+    history: Mapped[list] = mapped_column(MutableList.as_mutable(JSON), default=list)

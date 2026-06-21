@@ -1,39 +1,47 @@
 import asyncio
+import logging
 from aiogram import Bot, Dispatcher
-from aiogram.fsm.storage.memory import MemoryStorage
-from bot.config import config
-from bot.database.db import init_db
-from bot.utils.logger import logger
-from bot.services.scheduler import setup_scheduler
+from aiogram.client.default import DefaultBotProperties
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from bot.handlers.client import router as client_router
-from bot.handlers.booking import router as booking_router
-from bot.handlers.admin import router as admin_router
+from bot.config import config
+from bot.database.db import init_db, engine
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+)
+logger = logging.getLogger(__name__)
 
 async def main():
-    logger.info("Starting bot...")
-
-    # Initialize DB
+    # Initialize database
     await init_db()
 
     # Initialize Bot and Dispatcher
+    # Note: Global parse_mode is not set here to avoid breaking AI messages
     bot = Bot(token=config.BOT_TOKEN)
-    dp = Dispatcher(storage=MemoryStorage())
+    dp = Dispatcher()
 
-    # Include routers
-    dp.include_router(admin_router)
-    dp.include_router(booking_router)
-    dp.include_router(client_router)
+    # Initialize Scheduler
+    scheduler = AsyncIOScheduler()
+    scheduler.start()
 
-    # Setup scheduler
-    setup_scheduler(bot)
+    # Include routers (to be added later)
+    # dp.include_router(...)
 
-    # Delete webhook and start polling
-    await bot.delete_webhook(drop_pending_updates=True)
-    await dp.start_polling(bot)
+    # Database connection teardown hook
+    @dp.shutdown()
+    async def on_shutdown():
+        logger.info("Shutting down database connection...")
+        await engine.dispose()
+        logger.info("Database connection closed.")
+
+    logger.info("Starting bot...")
+    try:
+        await dp.start_polling(bot)
+    finally:
+        await bot.session.close()
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except (KeyboardInterrupt, SystemExit):
-        logger.info("Bot stopped.")
+    asyncio.run(main())

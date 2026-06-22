@@ -54,7 +54,7 @@ async def create_appointment(session: AsyncSession, telegram_id: int, service_id
     appointment = Appointment(
         user_id=user.id,
         service_id=service_id,
-        appointment_date=appointment_date,
+        appointment_datetime=appointment_date,
         status="active"
     )
     session.add(appointment)

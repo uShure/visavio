@@ -12,13 +12,14 @@ async def send_reminders(bot: Bot):
     """Sends reminders for 24h and 2h before the appointment."""
     async for session in get_db_session():
         try:
+            from datetime import timezone
             appointments = await get_all_active_appointments(session)
-            now = datetime.now()
+            now = datetime.now(timezone.utc)
 
             for appt in appointments:
                 user_tg_id = appt.user.telegram_id
                 service_name = appt.service.name
-                appt_time = appt.appointment_date
+                appt_time = appt.appointment_datetime
 
                 time_diff = appt_time - now
 

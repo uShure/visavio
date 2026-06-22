@@ -11,7 +11,7 @@ from bot.config import config
 router = Router()
 
 def is_admin(user_id: int) -> bool:
-    return user_id == config.ADMIN_ID
+    return user_id in config.admin_ids_list
 
 @router.message(Command("admin"))
 async def cmd_admin(message: Message):

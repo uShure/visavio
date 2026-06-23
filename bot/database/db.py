@@ -10,6 +10,7 @@ AsyncSessionLocal = async_sessionmaker(
     expire_on_commit=False,
     autoflush=False,
 )
+async_session = AsyncSessionLocal # alias for convenience if needed
 
 from bot.database.models import Schedule
 from sqlalchemy import select

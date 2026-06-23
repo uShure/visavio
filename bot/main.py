@@ -2,7 +2,7 @@ import asyncio
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
 from bot.config import config
-from bot.database.db import init_db
+from bot.database.db import engine, init_db
 from bot.utils.logger import logger
 from bot.services.scheduler import setup_scheduler
 
@@ -10,15 +10,21 @@ from bot.handlers.client import router as client_router
 from bot.handlers.booking import router as booking_router
 from bot.handlers.admin import router as admin_router
 
-async def main():
-    logger.info("Starting bot...")
-
-    # Initialize DB
+async def on_startup(bot: Bot, dispatcher: Dispatcher):
+    logger.info("Starting bot and initializing database...")
     await init_db()
 
+async def on_shutdown(bot: Bot, dispatcher: Dispatcher):
+    logger.info("Shutting down bot and disposing database engine...")
+    await engine.dispose()
+
+async def main():
     # Initialize Bot and Dispatcher
     bot = Bot(token=config.BOT_TOKEN)
     dp = Dispatcher(storage=MemoryStorage())
+
+    dp.startup.register(on_startup)
+    dp.shutdown.register(on_shutdown)
 
     # Include routers
     dp.include_router(admin_router)

@@ -11,7 +11,7 @@ from bot.config import config
 router = Router()
 
 def is_admin(user_id: int) -> bool:
-    return user_id == config.ADMIN_ID
+    return user_id in config.admin_ids_list
 
 @router.message(Command("admin"))
 async def cmd_admin(message: Message):
@@ -163,6 +163,7 @@ async def admin_sched_hours(message: Message, state: FSMContext):
 
 @router.callback_query(F.data == "admin_appointments")
 async def admin_appointments(callback: CallbackQuery):
+    from bot.utils.text import escape_md
     if not is_admin(callback.from_user.id): return
     async for session in get_db_session():
         appts = await get_all_active_appointments(session)
@@ -176,8 +177,8 @@ async def admin_appointments(callback: CallbackQuery):
         builder = InlineKeyboardBuilder()
 
         for a in appts:
-            date_str = a.appointment_date.strftime("%d.%m %H:%M")
-            text += f"ID: {a.id} | {date_str} - {a.service.name} ({a.user.name})\n"
+            date_str = a.appointment_datetime.strftime("%d.%m %H:%M")
+            text += f"ID: {a.id} \\| {escape_md(date_str)} \\- {escape_md(a.service.name)} \\({escape_md(a.user.name)}\\)\n"
             builder.row(InlineKeyboardButton(text=f"❌ Отменить запись #{a.id}", callback_data=f"admin_cancel_appt_{a.id}"))
 
         builder.row(InlineKeyboardButton(text="🔙 Назад", callback_data="admin_main"))
@@ -186,6 +187,8 @@ async def admin_appointments(callback: CallbackQuery):
 
 @router.callback_query(F.data.startswith("admin_cancel_appt_"))
 async def admin_cancel_appt(callback: CallbackQuery):
+    from bot.utils.text import escape_md
+    from bot.utils.logger import logger
     if not is_admin(callback.from_user.id): return
     appt_id = int(callback.data.split("_")[3])
     async for session in get_db_session():
@@ -196,29 +199,30 @@ async def admin_cancel_appt(callback: CallbackQuery):
             await cancel_appointment(session, appt_id)
             user_id = target_appt.user.telegram_id
             service_name = target_appt.service.name
-            date_str = target_appt.appointment_date.strftime("%d.%m.%Y %H:%M")
+            date_str = target_appt.appointment_datetime.strftime("%d.%m.%Y %H:%M")
 
             # Notify user
             try:
                 await callback.bot.send_message(
                     user_id,
-                    f"⚠️ Ваша запись на услугу *{service_name}* ({date_str}) была отменена администратором.",
+                    f"⚠️ Ваша запись на услугу *{escape_md(service_name)}* \\({escape_md(date_str)}\\) была отменена администратором\\.",
                     parse_mode="MarkdownV2"
                 )
-            except Exception:
-                pass
+            except Exception as e:
+                logger.error(f"Error notifying user {user_id} about admin cancellation: {e}")
 
             await callback.message.answer(f"Запись #{appt_id} отменена.")
             await admin_appointments(callback) # Refresh list
 
 @router.callback_query(F.data == "admin_crm")
 async def admin_crm(callback: CallbackQuery):
+    from bot.utils.text import escape_md
     if not is_admin(callback.from_user.id): return
     async for session in get_db_session():
         users = await get_all_users(session)
         text = "👥 *Список клиентов:*\n\n"
         for u in users:
-            text += f"{u.id}: {u.name} (TG: {u.telegram_id})\n"
+            text += f"{u.id}: {escape_md(u.name)} \\(TG: {u.telegram_id}\\)\n"
 
         from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
         kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="admin_main")]])
@@ -232,16 +236,17 @@ async def admin_mass_mail_start(callback: CallbackQuery, state: FSMContext):
 
 @router.message(AdminMailingState.writing_message)
 async def admin_mass_mail_send(message: Message, state: FSMContext):
+    from bot.utils.logger import logger
     async for session in get_db_session():
         users = await get_all_users(session)
         count = 0
         for u in users:
-            if u.telegram_id == config.ADMIN_ID: continue
+            if u.telegram_id in config.admin_ids_list: continue
             try:
                 await message.bot.send_message(u.telegram_id, message.text)
                 count += 1
-            except Exception:
-                pass
+            except Exception as e:
+                logger.error(f"Error sending mass mail to {u.telegram_id}: {e}")
 
         await message.answer(f"✅ Рассылка завершена. Отправлено: {count} сообщений.", reply_markup=get_admin_main_menu())
     await state.clear()
@@ -266,12 +271,15 @@ async def admin_reply_to_client(message: Message):
             if start_idx > 4 and end_idx > start_idx:
                 client_id = int(original_text[start_idx:end_idx])
 
+                from bot.utils.text import escape_md
                 # Send reply to client
                 await message.bot.send_message(
                     client_id,
-                    f"📨 *Ответ от мастера:*\n\n{message.text}",
+                    f"📨 *Ответ от мастера:*\n\n{escape_md(message.text)}",
                     parse_mode="MarkdownV2"
                 )
                 await message.reply("Ответ успешно отправлен клиенту.")
         except Exception as e:
+            from bot.utils.logger import logger
+            logger.error(f"Error handling admin reply to client: {e}")
             await message.reply(f"Ошибка при отправке ответа: {e}")

@@ -69,8 +69,11 @@ async def process_date(callback: CallbackQuery, state: FSMContext):
         all_appts = await get_all_active_appointments(session)
         occupied_intervals = []
         for a in all_appts:
-            if a.appointment_date.date() == dt_obj.date():
-                start_dt = a.appointment_date
+            # Need timezone-naive comparison for local dates if dates aren't timezone aware from DB properly
+            # In DB they are timezone aware UTC now, but calendar generates naive local dates.
+            appt_date_local = a.appointment_datetime.astimezone().date()
+            if appt_date_local == dt_obj.date():
+                start_dt = a.appointment_datetime.astimezone().replace(tzinfo=None)
                 end_dt = start_dt + timedelta(minutes=a.service.duration_minutes)
                 occupied_intervals.append((start_dt, end_dt))
 
@@ -111,24 +114,37 @@ async def process_confirm(callback: CallbackQuery, state: FSMContext):
     date_str = f"{data['date']} {data['time']}"
     dt_obj = datetime.strptime(date_str, "%Y-%m-%d %H:%M")
 
+    from datetime import timezone
+
+    # dt_obj is naive, make it timezone aware based on local system time so that it matches
+    # current APScheduler and comparisons correctly
+    dt_aware = dt_obj.astimezone()
+
     async for session in get_db_session():
         appt = await create_appointment(
             session,
             telegram_id=callback.from_user.id,
             service_id=data["service_id"],
-            appointment_date=dt_obj
+            appointment_datetime=dt_aware
         )
         service = await get_service(session, data["service_id"])
 
+        from bot.utils.text import escape_md
+        from bot.utils.logger import logger
+
         # Notify admin
-        await callback.bot.send_message(
-            config.ADMIN_ID,
-            f"🔔 *Новая запись!*\n\n"
-            f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата и время: {dt_obj.strftime('%d.%m.%Y %H:%M')}",
-            parse_mode="MarkdownV2"
-        )
+        for admin_id in config.admin_ids_list:
+            try:
+                await callback.bot.send_message(
+                    admin_id,
+                    f"🔔 *Новая запись\\!*\n\n"
+                    f"👤 Клиент: {escape_md(callback.from_user.full_name)} \\(@{escape_md(callback.from_user.username or '')}\\)\n"
+                    f"🔹 Услуга: {escape_md(service.name)}\n"
+                    f"🗓 Дата и время: {escape_md(dt_aware.strftime('%d.%m.%Y %H:%M'))}",
+                    parse_mode="MarkdownV2"
+                )
+            except Exception as e:
+                logger.error(f"Error notifying admin {admin_id} about new booking: {e}")
 
         await callback.message.edit_text(
             "✅ Запись успешно оформлена! Ждем вас в назначенное время.",

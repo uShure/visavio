@@ -10,6 +10,12 @@ from bot.handlers.client import router as client_router
 from bot.handlers.booking import router as booking_router
 from bot.handlers.admin import router as admin_router
 
+async def on_shutdown(bot: Bot, dispatcher: Dispatcher):
+    from bot.database.db import engine
+    logger.info("Shutting down database engine...")
+    await engine.dispose()
+    logger.info("Database engine shut down.")
+
 async def main():
     logger.info("Starting bot...")
 
@@ -19,6 +25,9 @@ async def main():
     # Initialize Bot and Dispatcher
     bot = Bot(token=config.BOT_TOKEN)
     dp = Dispatcher(storage=MemoryStorage())
+
+    # Register shutdown hook
+    dp.shutdown.register(on_shutdown)
 
     # Include routers
     dp.include_router(admin_router)

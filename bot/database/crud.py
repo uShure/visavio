@@ -30,7 +30,7 @@ async def get_user_by_telegram_id(session: AsyncSession, telegram_id: int) -> Us
 async def get_all_users(session: AsyncSession) -> list[User]:
     stmt = select(User)
     result = await session.execute(stmt)
-    return result.scalars().all()
+    return list(result.scalars().all())
 
 async def get_active_services(session: AsyncSession) -> list[Service]:
     stmt = select(Service).where(Service.is_active == True)
@@ -49,12 +49,12 @@ async def get_service(session: AsyncSession, service_id: int) -> Service:
     result = await session.execute(stmt)
     return result.scalar_one_or_none()
 
-async def create_appointment(session: AsyncSession, telegram_id: int, service_id: int, appointment_date: datetime) -> Appointment:
+async def create_appointment(session: AsyncSession, telegram_id: int, service_id: int, appointment_datetime: datetime) -> Appointment:
     user = await get_user_by_telegram_id(session, telegram_id)
     appointment = Appointment(
         user_id=user.id,
         service_id=service_id,
-        appointment_date=appointment_date,
+        appointment_datetime=appointment_datetime,
         status="active"
     )
     session.add(appointment)
@@ -120,5 +120,5 @@ async def update_ai_context(session: AsyncSession, telegram_id: int, new_message
     if context:
         # Keep only the last 15 messages (plus system prompt, which is handled in service)
         updated_history = (context.history + new_messages)[-15:]
-        context.history = updated_history
+        context.history = list(updated_history)  # Reassign new list to trigger SQLAlchemy update
         await session.commit()

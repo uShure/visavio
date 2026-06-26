@@ -75,7 +75,7 @@ async def my_appointments(callback: CallbackQuery):
         text = "👤 *Ваши записи:*\n\n"
         for a in appts:
             status = "✅ Актуально" if a.status == "active" else "❌ Отменено" if a.status == "cancelled" else "🏁 Завершено"
-            date_str = a.appointment_date.strftime("%d.%m.%Y %H:%M")
+            date_str = a.appointment_datetime.strftime("%d.%m.%Y %H:%M")
             text += f"▫️ {a.service.name} — {date_str} [{status}]\n"
 
         from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
@@ -83,7 +83,7 @@ async def my_appointments(callback: CallbackQuery):
         builder = InlineKeyboardBuilder()
         for a in appts:
             if a.status == "active":
-                builder.row(InlineKeyboardButton(text=f"❌ Отменить запись на {a.service.name} ({a.appointment_date.strftime('%d.%m %H:%M')})", callback_data=f"client_cancel_appt_{a.id}"))
+                builder.row(InlineKeyboardButton(text=f"❌ Отменить запись на {a.service.name} ({a.appointment_datetime.strftime('%d.%m %H:%M')})", callback_data=f"client_cancel_appt_{a.id}"))
         builder.row(InlineKeyboardButton(text="🔙 В главное меню", callback_data="back_to_main"))
 
         await callback.message.edit_text(text, reply_markup=builder.as_markup(), parse_mode="MarkdownV2")
@@ -105,7 +105,7 @@ async def process_client_cancel_appt(callback: CallbackQuery):
                 f"⚠️ *Отмена записи клиентом!*\n\n"
                 f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
                 f"🔹 Услуга: {target_appt.service.name}\n"
-                f"🗓 Дата и время: {target_appt.appointment_date.strftime('%d.%m.%Y %H:%M')}",
+                f"🗓 Дата и время: {target_appt.appointment_datetime.strftime('%d.%m.%Y %H:%M')}",
                 parse_mode="MarkdownV2"
             )
 

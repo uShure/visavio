@@ -18,7 +18,7 @@ async def send_reminders(bot: Bot):
             for appt in appointments:
                 user_tg_id = appt.user.telegram_id
                 service_name = appt.service.name
-                appt_time = appt.appointment_date
+                appt_time = appt.appointment_datetime
 
                 time_diff = appt_time - now
 

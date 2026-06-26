@@ -49,12 +49,12 @@ async def get_service(session: AsyncSession, service_id: int) -> Service:
     result = await session.execute(stmt)
     return result.scalar_one_or_none()
 
-async def create_appointment(session: AsyncSession, telegram_id: int, service_id: int, appointment_date: datetime) -> Appointment:
+async def create_appointment(session: AsyncSession, telegram_id: int, service_id: int, appointment_datetime: datetime) -> Appointment:
     user = await get_user_by_telegram_id(session, telegram_id)
     appointment = Appointment(
         user_id=user.id,
         service_id=service_id,
-        appointment_date=appointment_date,
+        appointment_datetime=appointment_datetime,
         status="active"
     )
     session.add(appointment)

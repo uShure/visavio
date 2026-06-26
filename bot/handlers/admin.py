@@ -176,7 +176,7 @@ async def admin_appointments(callback: CallbackQuery):
         builder = InlineKeyboardBuilder()
 
         for a in appts:
-            date_str = a.appointment_date.strftime("%d.%m %H:%M")
+            date_str = a.appointment_datetime.strftime("%d.%m %H:%M")
             text += f"ID: {a.id} | {date_str} - {a.service.name} ({a.user.name})\n"
             builder.row(InlineKeyboardButton(text=f"❌ Отменить запись #{a.id}", callback_data=f"admin_cancel_appt_{a.id}"))
 
@@ -196,7 +196,7 @@ async def admin_cancel_appt(callback: CallbackQuery):
             await cancel_appointment(session, appt_id)
             user_id = target_appt.user.telegram_id
             service_name = target_appt.service.name
-            date_str = target_appt.appointment_date.strftime("%d.%m.%Y %H:%M")
+            date_str = target_appt.appointment_datetime.strftime("%d.%m.%Y %H:%M")
 
             # Notify user
             try:

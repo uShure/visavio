@@ -69,8 +69,8 @@ async def process_date(callback: CallbackQuery, state: FSMContext):
         all_appts = await get_all_active_appointments(session)
         occupied_intervals = []
         for a in all_appts:
-            if a.appointment_date.date() == dt_obj.date():
-                start_dt = a.appointment_date
+            if a.appointment_datetime.date() == dt_obj.date():
+                start_dt = a.appointment_datetime
                 end_dt = start_dt + timedelta(minutes=a.service.duration_minutes)
                 occupied_intervals.append((start_dt, end_dt))
 
@@ -87,14 +87,20 @@ async def process_time(callback: CallbackQuery, state: FSMContext):
 
     data = await state.get_data()
     async for session in get_db_session():
+        from bot.utils.text import escape_md
         service = await get_service(session, data["service_id"])
+
+        safe_service_name = escape_md(service.name)
+        safe_date = escape_md(data['date'])
+        safe_time = escape_md(data['time'])
+        safe_price = escape_md(str(service.price))
 
         text = (
             "📋 *Подтверждение записи*\n\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата: {data['date']}\n"
-            f"🕒 Время: {data['time']}\n"
-            f"💵 Стоимость: {service.price}₽\n\n"
+            f"🔹 Услуга: {safe_service_name}\n"
+            f"🗓 Дата: {safe_date}\n"
+            f"🕒 Время: {safe_time}\n"
+            f"💵 Стоимость: {safe_price}₽\n\n"
             "Все верно?"
         )
 
@@ -121,14 +127,24 @@ async def process_confirm(callback: CallbackQuery, state: FSMContext):
         service = await get_service(session, data["service_id"])
 
         # Notify admin
-        await callback.bot.send_message(
-            config.ADMIN_ID,
-            f"🔔 *Новая запись!*\n\n"
-            f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата и время: {dt_obj.strftime('%d.%m.%Y %H:%M')}",
-            parse_mode="MarkdownV2"
-        )
+        from bot.utils.text import escape_md
+        safe_full_name = escape_md(callback.from_user.full_name)
+        safe_username = escape_md(callback.from_user.username)
+        safe_service_name = escape_md(service.name)
+        safe_datetime = escape_md(dt_obj.strftime('%d.%m.%Y %H:%M'))
+
+        for admin_id in config.admin_ids_list:
+            try:
+                await callback.bot.send_message(
+                    admin_id,
+                    f"🔔 *Новая запись\\!*\n\n"
+                    f"👤 Клиент: {safe_full_name} \\(@{safe_username}\\)\n"
+                    f"🔹 Услуга: {safe_service_name}\n"
+                    f"🗓 Дата и время: {safe_datetime}",
+                    parse_mode="MarkdownV2"
+                )
+            except Exception:
+                pass
 
         await callback.message.edit_text(
             "✅ Запись успешно оформлена! Ждем вас в назначенное время.",

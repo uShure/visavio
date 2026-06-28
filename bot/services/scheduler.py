@@ -14,19 +14,23 @@ async def send_reminders(bot: Bot):
         try:
             appointments = await get_all_active_appointments(session)
             now = datetime.now()
+            from bot.utils.text import escape_md
 
             for appt in appointments:
                 user_tg_id = appt.user.telegram_id
                 service_name = appt.service.name
-                appt_time = appt.appointment_date
+                appt_time = appt.appointment_datetime
 
                 time_diff = appt_time - now
+
+                safe_service_name = escape_md(service_name)
+                safe_time = escape_md(appt_time.strftime('%H:%M'))
 
                 # Check 24 hours reminder
                 if timedelta(hours=23, minutes=55) <= time_diff <= timedelta(hours=24, minutes=5):
                     # We need a flag in the database to prevent duplicate sending in real production,
                     # but for simplicity, we check within a small 10-minute window and run cron every 10 min
-                    msg = f"🔔 Напоминание! Вы записаны на услугу *{service_name}* завтра в {appt_time.strftime('%H:%M')}."
+                    msg = f"🔔 Напоминание\\! Вы записаны на услугу *{safe_service_name}* завтра в {safe_time}\\."
                     try:
                         await bot.send_message(user_tg_id, msg, parse_mode="MarkdownV2")
                     except Exception as e:
@@ -34,7 +38,7 @@ async def send_reminders(bot: Bot):
 
                 # Check 2 hours reminder
                 elif timedelta(hours=1, minutes=55) <= time_diff <= timedelta(hours=2, minutes=5):
-                    msg = f"⏰ Скоро визит! Ждем Вас на услугу *{service_name}* сегодня в {appt_time.strftime('%H:%M')}."
+                    msg = f"⏰ Скоро визит\\! Ждем Вас на услугу *{safe_service_name}* сегодня в {safe_time}\\."
                     try:
                         await bot.send_message(user_tg_id, msg, parse_mode="MarkdownV2")
                     except Exception as e:

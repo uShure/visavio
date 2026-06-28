@@ -11,7 +11,7 @@ from bot.config import config
 router = Router()
 
 def is_admin(user_id: int) -> bool:
-    return user_id == config.ADMIN_ID
+    return user_id in config.admin_ids_list
 
 @router.message(Command("admin"))
 async def cmd_admin(message: Message):
@@ -175,9 +175,13 @@ async def admin_appointments(callback: CallbackQuery):
         from aiogram.utils.keyboard import InlineKeyboardBuilder
         builder = InlineKeyboardBuilder()
 
+        from bot.utils.text import escape_md
         for a in appts:
-            date_str = a.appointment_date.strftime("%d.%m %H:%M")
-            text += f"ID: {a.id} | {date_str} - {a.service.name} ({a.user.name})\n"
+            date_str = a.appointment_datetime.strftime("%d.%m %H:%M")
+            safe_date = escape_md(date_str)
+            safe_service = escape_md(a.service.name)
+            safe_user = escape_md(a.user.name)
+            text += f"ID: {a.id} \\| {safe_date} \\- {safe_service} \\({safe_user}\\)\n"
             builder.row(InlineKeyboardButton(text=f"❌ Отменить запись #{a.id}", callback_data=f"admin_cancel_appt_{a.id}"))
 
         builder.row(InlineKeyboardButton(text="🔙 Назад", callback_data="admin_main"))
@@ -194,15 +198,16 @@ async def admin_cancel_appt(callback: CallbackQuery):
 
         if target_appt:
             await cancel_appointment(session, appt_id)
+            from bot.utils.text import escape_md
             user_id = target_appt.user.telegram_id
-            service_name = target_appt.service.name
-            date_str = target_appt.appointment_date.strftime("%d.%m.%Y %H:%M")
+            safe_service_name = escape_md(target_appt.service.name)
+            safe_date_str = escape_md(target_appt.appointment_datetime.strftime("%d.%m.%Y %H:%M"))
 
             # Notify user
             try:
                 await callback.bot.send_message(
                     user_id,
-                    f"⚠️ Ваша запись на услугу *{service_name}* ({date_str}) была отменена администратором.",
+                    f"⚠️ Ваша запись на услугу *{safe_service_name}* \\({safe_date_str}\\) была отменена администратором\\.",
                     parse_mode="MarkdownV2"
                 )
             except Exception:
@@ -215,10 +220,12 @@ async def admin_cancel_appt(callback: CallbackQuery):
 async def admin_crm(callback: CallbackQuery):
     if not is_admin(callback.from_user.id): return
     async for session in get_db_session():
+        from bot.utils.text import escape_md
         users = await get_all_users(session)
         text = "👥 *Список клиентов:*\n\n"
         for u in users:
-            text += f"{u.id}: {u.name} (TG: {u.telegram_id})\n"
+            safe_name = escape_md(u.name)
+            text += f"{u.id}: {safe_name} \\(TG: {u.telegram_id}\\)\n"
 
         from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
         kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="admin_main")]])
@@ -236,7 +243,7 @@ async def admin_mass_mail_send(message: Message, state: FSMContext):
         users = await get_all_users(session)
         count = 0
         for u in users:
-            if u.telegram_id == config.ADMIN_ID: continue
+            if u.telegram_id in config.admin_ids_list: continue
             try:
                 await message.bot.send_message(u.telegram_id, message.text)
                 count += 1

@@ -28,6 +28,17 @@ async def main():
     # Setup scheduler
     setup_scheduler(bot)
 
+    from bot.database.db import engine
+    async def on_startup(bot: Bot, dispatcher: Dispatcher):
+        logger.info("Bot startup logic executed.")
+
+    async def on_shutdown(bot: Bot, dispatcher: Dispatcher):
+        logger.info("Bot shutdown logic executed.")
+        await engine.dispose()
+
+    dp.startup.register(on_startup)
+    dp.shutdown.register(on_shutdown)
+
     # Delete webhook and start polling
     await bot.delete_webhook(drop_pending_updates=True)
     await dp.start_polling(bot)

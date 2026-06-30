@@ -69,8 +69,12 @@ async def process_date(callback: CallbackQuery, state: FSMContext):
         all_appts = await get_all_active_appointments(session)
         occupied_intervals = []
         for a in all_appts:
-            if a.appointment_date.date() == dt_obj.date():
-                start_dt = a.appointment_date
+            if a.appointment_datetime.date() == dt_obj.date():
+                start_dt = a.appointment_datetime
+                # Ensure start_dt is timezone-naive for comparison with naive dt_obj generated slots if necessary,
+                # or better, keep both aware. Calendar generates naive, we use naive for UI display logic.
+                if start_dt.tzinfo is not None:
+                    start_dt = start_dt.replace(tzinfo=None)
                 end_dt = start_dt + timedelta(minutes=a.service.duration_minutes)
                 occupied_intervals.append((start_dt, end_dt))
 
@@ -89,12 +93,17 @@ async def process_time(callback: CallbackQuery, state: FSMContext):
     async for session in get_db_session():
         service = await get_service(session, data["service_id"])
 
+        from bot.utils.text import escape_md
+        service_name = escape_md(service.name)
+        date_esc = escape_md(data['date'])
+        time_esc = escape_md(data['time'])
+        price_esc = escape_md(str(service.price))
         text = (
             "📋 *Подтверждение записи*\n\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата: {data['date']}\n"
-            f"🕒 Время: {data['time']}\n"
-            f"💵 Стоимость: {service.price}₽\n\n"
+            f"🔹 Услуга: {service_name}\n"
+            f"🗓 Дата: {date_esc}\n"
+            f"🕒 Время: {time_esc}\n"
+            f"💵 Стоимость: {price_esc}₽\n\n"
             "Все верно?"
         )
 
@@ -112,23 +121,38 @@ async def process_confirm(callback: CallbackQuery, state: FSMContext):
     dt_obj = datetime.strptime(date_str, "%Y-%m-%d %H:%M")
 
     async for session in get_db_session():
+        from datetime import timezone
+        dt_obj_aware = dt_obj.replace(tzinfo=timezone.utc)
         appt = await create_appointment(
             session,
             telegram_id=callback.from_user.id,
             service_id=data["service_id"],
-            appointment_date=dt_obj
+            appointment_datetime=dt_obj_aware
         )
         service = await get_service(session, data["service_id"])
 
-        # Notify admin
-        await callback.bot.send_message(
-            config.ADMIN_ID,
-            f"🔔 *Новая запись!*\n\n"
-            f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата и время: {dt_obj.strftime('%d.%m.%Y %H:%M')}",
-            parse_mode="MarkdownV2"
+        # Notify admins
+        from bot.utils.text import escape_md
+        from bot.utils.logger import logger
+        full_name = escape_md(callback.from_user.full_name)
+        username = escape_md(callback.from_user.username or "")
+        service_name = escape_md(service.name)
+        date_str = escape_md(dt_obj.strftime('%d.%m.%Y %H:%M'))
+        msg_text = (
+            f"🔔 *Новая запись\\!*\n\n"
+            f"👤 Клиент: {full_name} \\(@{username}\\)\n"
+            f"🔹 Услуга: {service_name}\n"
+            f"🗓 Дата и время: {date_str}"
         )
+        for admin_id in config.admin_ids_list:
+            try:
+                await callback.bot.send_message(
+                    admin_id,
+                    msg_text,
+                    parse_mode="MarkdownV2"
+                )
+            except Exception as e:
+                logger.error(f"Failed to send new appointment notification to admin {admin_id}: {e}")
 
         await callback.message.edit_text(
             "✅ Запись успешно оформлена! Ждем вас в назначенное время.",

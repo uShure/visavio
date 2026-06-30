@@ -14,7 +14,7 @@ router = Router()
 @router.message(CommandStart())
 async def cmd_start(message: Message):
     async for session in get_db_session():
-        is_admin = message.from_user.id == config.ADMIN_ID
+        is_admin = message.from_user.id in config.admin_ids_list
         await get_or_create_user(session, message.from_user.id, message.from_user.full_name, is_admin)
 
     await message.answer(
@@ -51,11 +51,16 @@ async def service_info(callback: CallbackQuery):
     async for session in get_db_session():
         service = await get_service(session, service_id)
         if service:
-            text = f"🔹 *{service.name}*\n\n"
-            if service.description:
-                text += f"Описание: {service.description}\n"
-            text += f"💵 Цена: {service.price}₽\n"
-            text += f"⏱ Длительность: {service.duration_minutes} мин\n"
+            from bot.utils.text import escape_md
+            name = escape_md(service.name)
+            desc = escape_md(service.description) if service.description else ""
+            price = escape_md(str(service.price))
+            duration = escape_md(str(service.duration_minutes))
+            text = f"🔹 *{name}*\n\n"
+            if desc:
+                text += f"Описание: {desc}\n"
+            text += f"💵 Цена: {price}₽\n"
+            text += f"⏱ Длительность: {duration} мин\n"
 
             # Reusing the get_services_list logic by just adding a back button.
             # In a real app we might want a specific keyboard here.
@@ -72,18 +77,21 @@ async def my_appointments(callback: CallbackQuery):
             await callback.message.edit_text("У вас пока нет записей.", reply_markup=get_main_menu())
             return
 
+        from bot.utils.text import escape_md
         text = "👤 *Ваши записи:*\n\n"
         for a in appts:
             status = "✅ Актуально" if a.status == "active" else "❌ Отменено" if a.status == "cancelled" else "🏁 Завершено"
-            date_str = a.appointment_date.strftime("%d.%m.%Y %H:%M")
-            text += f"▫️ {a.service.name} — {date_str} [{status}]\n"
+            date_str = escape_md(a.appointment_datetime.strftime("%d.%m.%Y %H:%M"))
+            service_name = escape_md(a.service.name)
+            status_esc = escape_md(status)
+            text += f"▫️ {service_name} — {date_str} \\[{status_esc}\\]\n"
 
         from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
         from aiogram.utils.keyboard import InlineKeyboardBuilder
         builder = InlineKeyboardBuilder()
         for a in appts:
             if a.status == "active":
-                builder.row(InlineKeyboardButton(text=f"❌ Отменить запись на {a.service.name} ({a.appointment_date.strftime('%d.%m %H:%M')})", callback_data=f"client_cancel_appt_{a.id}"))
+                builder.row(InlineKeyboardButton(text=f"❌ Отменить запись на {a.service.name} ({a.appointment_datetime.strftime('%d.%m %H:%M')})", callback_data=f"client_cancel_appt_{a.id}"))
         builder.row(InlineKeyboardButton(text="🔙 В главное меню", callback_data="back_to_main"))
 
         await callback.message.edit_text(text, reply_markup=builder.as_markup(), parse_mode="MarkdownV2")
@@ -97,17 +105,30 @@ async def process_client_cancel_appt(callback: CallbackQuery):
         target_appt = next((a for a in appts if a.id == appt_id), None)
 
         if target_appt and target_appt.status == "active":
+            from bot.utils.text import escape_md
+            from bot.utils.logger import logger
             await cancel_appointment(session, appt_id)
 
-            # Notify admin
-            await callback.bot.send_message(
-                config.ADMIN_ID,
-                f"⚠️ *Отмена записи клиентом!*\n\n"
-                f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-                f"🔹 Услуга: {target_appt.service.name}\n"
-                f"🗓 Дата и время: {target_appt.appointment_date.strftime('%d.%m.%Y %H:%M')}",
-                parse_mode="MarkdownV2"
+            # Notify admins
+            full_name = escape_md(callback.from_user.full_name)
+            username = escape_md(callback.from_user.username or "")
+            service_name = escape_md(target_appt.service.name)
+            date_str = escape_md(target_appt.appointment_datetime.strftime('%d.%m.%Y %H:%M'))
+            msg_text = (
+                f"⚠️ *Отмена записи клиентом\\!*\n\n"
+                f"👤 Клиент: {full_name} \\(@{username}\\)\n"
+                f"🔹 Услуга: {service_name}\n"
+                f"🗓 Дата и время: {date_str}"
             )
+            for admin_id in config.admin_ids_list:
+                try:
+                    await callback.bot.send_message(
+                        admin_id,
+                        msg_text,
+                        parse_mode="MarkdownV2"
+                    )
+                except Exception as e:
+                    logger.error(f"Failed to send cancellation notification to admin {admin_id}: {e}")
 
             await callback.answer("Запись отменена", show_alert=True)
             await my_appointments(callback)
@@ -124,12 +145,18 @@ async def contact_master(callback: CallbackQuery, state: FSMContext):
 
 @router.message(CommunicationState.writing_to_master)
 async def process_master_message(message: Message, state: FSMContext):
-    # Forward to admin
-    await message.bot.send_message(
-        config.ADMIN_ID,
+    # Forward to admins
+    from bot.utils.logger import logger
+    msg_text = (
         f"📩 Новое сообщение от клиента {message.from_user.full_name} (@{message.from_user.username}) [ID: {message.from_user.id}]:\n\n{message.text}\n\n"
-        f"Чтобы ответить, сделайте Reply (ответить) на это сообщение.",
+        f"Чтобы ответить, сделайте Reply (ответить) на это сообщение."
     )
+    for admin_id in config.admin_ids_list:
+        try:
+            await message.bot.send_message(admin_id, msg_text)
+        except Exception as e:
+            logger.error(f"Failed to forward message to admin {admin_id}: {e}")
+
     await message.answer("Ваше сообщение передано мастеру! Мы ответим вам в ближайшее время.", reply_markup=get_main_menu())
     await state.clear()
 
@@ -165,4 +192,4 @@ async def process_ai_chat(message: Message, state: FSMContext):
         ]
         await update_ai_context(session, message.from_user.id, new_messages)
 
-        await message.answer(response)
+        await message.answer(response, parse_mode=None)

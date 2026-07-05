@@ -7,7 +7,9 @@ from bot.keyboards.client_kb import get_services_list, get_confirmation_kb, get_
 from bot.utils.states import BookingState
 from bot.utils.calendar import generate_calendar, generate_time_slots
 from bot.config import config
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from bot.utils.text import escape_md
+from bot.utils.logger import logger
 
 router = Router()
 
@@ -69,8 +71,11 @@ async def process_date(callback: CallbackQuery, state: FSMContext):
         all_appts = await get_all_active_appointments(session)
         occupied_intervals = []
         for a in all_appts:
-            if a.appointment_date.date() == dt_obj.date():
-                start_dt = a.appointment_date
+            appt_time = a.appointment_datetime
+            if appt_time.tzinfo is None:
+                appt_time = appt_time.replace(tzinfo=timezone.utc)
+            if appt_time.date() == dt_obj.date():
+                start_dt = appt_time
                 end_dt = start_dt + timedelta(minutes=a.service.duration_minutes)
                 occupied_intervals.append((start_dt, end_dt))
 
@@ -91,9 +96,9 @@ async def process_time(callback: CallbackQuery, state: FSMContext):
 
         text = (
             "📋 *Подтверждение записи*\n\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата: {data['date']}\n"
-            f"🕒 Время: {data['time']}\n"
+            f"🔹 Услуга: {escape_md(service.name)}\n"
+            f"🗓 Дата: {escape_md(data['date'])}\n"
+            f"🕒 Время: {escape_md(data['time'])}\n"
             f"💵 Стоимость: {service.price}₽\n\n"
             "Все верно?"
         )
@@ -109,26 +114,30 @@ async def process_time(callback: CallbackQuery, state: FSMContext):
 async def process_confirm(callback: CallbackQuery, state: FSMContext):
     data = await state.get_data()
     date_str = f"{data['date']} {data['time']}"
-    dt_obj = datetime.strptime(date_str, "%Y-%m-%d %H:%M")
+    dt_obj = datetime.strptime(date_str, "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc)
 
     async for session in get_db_session():
         appt = await create_appointment(
             session,
             telegram_id=callback.from_user.id,
             service_id=data["service_id"],
-            appointment_date=dt_obj
+            appointment_datetime=dt_obj
         )
         service = await get_service(session, data["service_id"])
 
-        # Notify admin
-        await callback.bot.send_message(
-            config.ADMIN_ID,
-            f"🔔 *Новая запись!*\n\n"
-            f"👤 Клиент: {callback.from_user.full_name} (@{callback.from_user.username})\n"
-            f"🔹 Услуга: {service.name}\n"
-            f"🗓 Дата и время: {dt_obj.strftime('%d.%m.%Y %H:%M')}",
-            parse_mode="MarkdownV2"
-        )
+        # Notify admins
+        for admin_id in config.admin_ids_list:
+            try:
+                await callback.bot.send_message(
+                    admin_id,
+                    f"🔔 *Новая запись\\!*\n\n"
+                    f"👤 Клиент: {escape_md(callback.from_user.full_name)} \\(@{escape_md(callback.from_user.username or '')}\\)\n"
+                    f"🔹 Услуга: {escape_md(service.name)}\n"
+                    f"🗓 Дата и время: {escape_md(dt_obj.strftime('%d.%m.%Y %H:%M'))}",
+                    parse_mode="MarkdownV2"
+                )
+            except Exception as e:
+                logger.error(f"Error notifying admin {admin_id}: {e}")
 
         await callback.message.edit_text(
             "✅ Запись успешно оформлена! Ждем вас в назначенное время.",
